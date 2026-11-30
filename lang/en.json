@@ -3960,5 +3960,18 @@
     "Not charged (only the nights stayed)": "Not charged (only the nights stayed)",
     "One night is still charged": "One night is still charged",
     "Stay extended": "Stay extended",
-    "Departure brought forward": "Departure brought forward"
+    "Departure brought forward": "Departure brought forward",
+    "Refund to the guest: :method": "Refund to the guest: :method",
+    "This booking has a deposit to refund: refund it on the Deposits page.": "This booking has a deposit to refund: refund it on the Deposits page.",
+    "The refund cannot be more than what the guest is owed (:amount).": "The refund cannot be more than what the guest is owed (:amount).",
+    "Back to waiting": "Back to waiting",
+    "Mark arrived": "Mark arrived",
+    "Mark finished": "Mark finished",
+    "Mark no-show": "Mark no-show",
+    "Expire": "Expire",
+    "Record a refund": "Record a refund",
+    "Record money you gave back to the guest (up to :amount).": "Record money you gave back to the guest (up to :amount).",
+    "Record refund": "Record refund",
+    "The money to give back is a deposit: refund it on the Deposits page.": "The money to give back is a deposit: refund it on the Deposits page.",
+    "Refund to the guest recorded on the room bill": "Refund to the guest recorded on the room bill"
 }

@@ -39,7 +39,7 @@ final class EventController extends Controller
     public function index(Request $request): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        $locale = app()->getLocale();
         $data = $request->validate(['month' => ['nullable', 'date_format:Y-m']]);
         $month = isset($data['month']) ? CarbonImmutable::parse($data['month'].'-01') : HotelClock::today($hotel)->startOfMonth();
         $spaces = EventSpace::query()->where('active', true)->orderBy('sort_order')->get();
@@ -70,7 +70,7 @@ final class EventController extends Controller
 
     public function show(Request $request, Event $event, EventAvailability $availability): Response
     {
-        $locale = $this->context->hotel()->default_locale;
+        $locale = app()->getLocale();
         $event->load(['space', 'block', 'owner']);
         $clash = $event->space !== null && $event->block !== null && ! $event->holdsSpace() && $event->status->isOpen()
             ? $availability->clash($event->space, $event->block, $event->date, $event->id) : null;
@@ -257,7 +257,7 @@ final class EventController extends Controller
      */
     private function summary(Event $e): array
     {
-        $locale = $this->context->hotel()->default_locale;
+        $locale = app()->getLocale();
 
         return [
             'id' => $e->id,

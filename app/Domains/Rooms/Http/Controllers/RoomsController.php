@@ -53,7 +53,7 @@ final class RoomsController extends Controller
                     'assistant_keep_back', 'keep_back_release_days',
                 ]),
                 'amenities' => $category->amenities ?? [],
-                'display_name' => $category->localizedName($locale, $locale),
+                'display_name' => $category->localizedName(app()->getLocale(), $locale),
                 'rooms_count' => $rooms->where('room_category_id', $category->id)->count(),
                 'sellable_tonight' => $sellableTonight[$category->id][$today->toDateString()] ?? 0,
             ])->values(),

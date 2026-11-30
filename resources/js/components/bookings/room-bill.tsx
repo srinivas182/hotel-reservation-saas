@@ -31,6 +31,10 @@ export type Folio = {
     methods: { value: string; label: string }[];
     can_charge: boolean;
     can_pay: boolean;
+    /** 0.40.1: money owed to the guest can be recorded as refunded. */
+    can_refund?: boolean;
+    deposit_refund_due?: boolean;
+    refund_minor?: number;
     currency: string;
     charge_url?: string;
     pay_url?: string;
@@ -79,7 +83,9 @@ export function RoomBill({
     title?: string;
     folio: Folio;
 }) {
-    const [panel, setPanel] = useState<'charge' | 'payment' | null>(null);
+    const [panel, setPanel] = useState<'charge' | 'payment' | 'refund' | null>(
+        null,
+    );
     const charge = useForm({
         description: '',
         quantity: 1,
@@ -91,6 +97,13 @@ export function RoomBill({
     const [reason, setReason] = useState('');
     const payment = useForm({
         amount: '',
+        method: folio.methods[0]?.value ?? 'cash',
+        reference: '',
+    });
+
+    const decimals = currencyDecimals(folio.currency);
+    const refund = useForm({
+        amount: ((folio.refund_minor ?? 0) / 10 ** decimals).toString(),
         method: folio.methods[0]?.value ?? 'cash',
         reference: '',
     });
@@ -120,6 +133,17 @@ export function RoomBill({
                             }
                         >
                             {t('Record a payment')}
+                        </Button>
+                    )}
+                    {folio.can_refund && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                                setPanel(panel === 'refund' ? null : 'refund')
+                            }
+                        >
+                            {t('Record a refund')}
                         </Button>
                     )}
                     <a
@@ -309,6 +333,78 @@ export function RoomBill({
                         message={payment.errors.amount ?? payment.errors.method}
                     />
                 </form>
+            )}
+
+            {panel === 'refund' && folio.can_refund && (
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        refund.post(FolioController.refund.url(bookingId), {
+                            preserveScroll: true,
+                            onSuccess: () => setPanel(null),
+                        });
+                    }}
+                    className="flex flex-wrap items-end gap-2 rounded-lg border p-3"
+                >
+                    <p className="basis-full text-muted-foreground">
+                        {t(
+                            'Record money you gave back to the guest (up to :amount).',
+                            { amount: folio.refund ?? '' },
+                        )}
+                    </p>
+                    <Input
+                        aria-label={t('Amount (:currency)', {
+                            currency: folio.currency,
+                        })}
+                        type="number"
+                        min={0}
+                        step="any"
+                        className="w-36"
+                        value={refund.data.amount}
+                        onChange={(e) =>
+                            refund.setData('amount', e.target.value)
+                        }
+                    />
+                    <select
+                        aria-label={t('Method')}
+                        className={selectClass}
+                        value={refund.data.method}
+                        onChange={(e) =>
+                            refund.setData('method', e.target.value)
+                        }
+                    >
+                        {folio.methods.map((m) => (
+                            <option key={m.value} value={m.value}>
+                                {m.label}
+                            </option>
+                        ))}
+                    </select>
+                    <Input
+                        aria-label={t('Reference')}
+                        placeholder={t('Reference (transaction number…)')}
+                        className="w-56"
+                        value={refund.data.reference}
+                        onChange={(e) =>
+                            refund.setData('reference', e.target.value)
+                        }
+                    />
+                    <Button size="sm" disabled={refund.processing}>
+                        {t('Record refund')}
+                    </Button>
+                    <InputError
+                        message={refund.errors.amount ?? refund.errors.method}
+                    />
+                </form>
+            )}
+            {folio.refund && folio.deposit_refund_due && (
+                <p className="text-muted-foreground">
+                    {t(
+                        'The money to give back is a deposit: refund it on the Deposits page.',
+                    )}{' '}
+                    <a href="/hotel/deposits" className="underline">
+                        {t('Deposits')}
+                    </a>
+                </p>
             )}
 
             <ul className="divide-y rounded-xl border">

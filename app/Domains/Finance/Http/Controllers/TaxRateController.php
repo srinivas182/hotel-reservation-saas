@@ -44,7 +44,7 @@ final class TaxRateController extends Controller
             'rates' => $rates->map(fn (TaxRate $rate): array => [
                 'id' => $rate->id,
                 'name' => $rate->name,
-                'display_name' => $rate->localizedName($locale, $locale),
+                'display_name' => $rate->localizedName(app()->getLocale(), $locale),
                 'type' => $rate->type->value,
                 'type_label' => $rate->type->label(),
                 'percentage' => $rate->percentage_bps === null ? null : $rate->percentage_bps / 100,

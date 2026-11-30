@@ -29,7 +29,8 @@ final class CalendarController extends Controller
     public function __invoke(Request $request, AvailabilityService $availability, NightlyRates $nightlyRates, QuotePresenter $quotes): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
         $today = HotelClock::today($hotel);
 
         $input = $request->validate([

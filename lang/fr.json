@@ -3960,5 +3960,18 @@
     "Not charged (only the nights stayed)": "Non facturées (seulement les nuits passées)",
     "One night is still charged": "Une nuit reste facturée",
     "Stay extended": "Séjour prolongé",
-    "Departure brought forward": "Départ avancé"
+    "Departure brought forward": "Départ avancé",
+    "Refund to the guest: :method": "Remboursement au client : :method",
+    "This booking has a deposit to refund: refund it on the Deposits page.": "Cette réservation a un acompte à rembourser : remboursez-le depuis la page Acomptes.",
+    "The refund cannot be more than what the guest is owed (:amount).": "Le remboursement ne peut pas dépasser ce qui est dû au client (:amount).",
+    "Back to waiting": "Remettre en attente",
+    "Mark arrived": "Marquer arrivé",
+    "Mark finished": "Marquer terminé",
+    "Mark no-show": "Marquer absent",
+    "Expire": "Faire expirer",
+    "Record a refund": "Enregistrer un remboursement",
+    "Record money you gave back to the guest (up to :amount).": "Enregistrez l’argent rendu au client (jusqu’à :amount).",
+    "Record refund": "Enregistrer le remboursement",
+    "The money to give back is a deposit: refund it on the Deposits page.": "L’argent à rendre est un acompte : remboursez-le depuis la page Acomptes.",
+    "Refund to the guest recorded on the room bill": "Remboursement au client enregistré sur la note"
 }

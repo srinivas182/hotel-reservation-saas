@@ -55,7 +55,7 @@ beforeEach(function (): void {
 
 function bookTableCall(int $people, string $time = '20:00', ?string $notes = null): ToolCall
 {
-    return new ToolCall('t1', 'book_table', array_filter(['outlet' => 'restaurant', 'date' => '2026-11-13', 'time' => $time, 'people' => $people, 'guest_name' => 'Awa Koné', 'notes' => $notes]));
+    return new ToolCall('t1', 'book_table', array_filter(['outlet' => 'restaurant', 'date' => '2026-11-13', 'time' => $time, 'people' => $people, 'guest_name' => 'Awa Koné', 'name_given_by_guest' => true, 'notes' => $notes]));
 }
 
 function systemTexts(object $test): array
@@ -169,4 +169,28 @@ it('books nothing from the practice screen and tells the assistant about outlets
     $pack = ($this->in)(fn () => app(KnowledgePack::class)->compile('fr'));
     expect($pack)->toContain('Le Restaurant (code restaurant, restaurant, 20 seats): Dîner 19:00–22:30')
         ->and($pack)->toContain('/m/'.$this->hotel->slug.'/restaurant');
+});
+
+it('asks for the name for the table before booking (RT-TC04)', function (): void {
+    HotelAssistantAgent::fake([
+        new ToolCall('t1', 'book_table', ['outlet' => 'restaurant', 'date' => '2026-11-13', 'time' => '20:00', 'people' => 4, 'guest_name' => 'Awa', 'name_given_by_guest' => false]),
+        aiReply('Sous quel nom dois-je réserver la table ? Au nom d’Awa ?', ['intent' => 'table_booking']),
+    ]);
+
+    $result = ($this->ask)('Une table pour 4 ce soir à 20 h');
+
+    expect($result->tools[0]['result'])->toContain('name_needed')
+        ->and(($this->in)(fn () => TableBooking::query()->count()))->toBe(0);
+});
+
+it('never books the same table twice for the guest (RT-TC07)', function (): void {
+    HotelAssistantAgent::fake([bookTableCall(4), aiReply('La confirmation arrive.', ['intent' => 'table_booking'])]);
+    ($this->ask)('Une table pour 4 ce soir à 20 h, au nom d’Awa Koné');
+    HotelAssistantAgent::fake([bookTableCall(4), aiReply('Votre table est déjà réservée.', ['intent' => 'table_booking'])]);
+
+    $result = ($this->ask)('Une table pour 4 ce soir à 20 h, au nom d’Awa Koné');
+
+    expect(($this->in)(fn () => TableBooking::query()->count()))->toBe(1)
+        ->and($result->tools[0]['result'])->toContain('already_booked')
+        ->and(systemTexts($this))->toHaveCount(1);
 });

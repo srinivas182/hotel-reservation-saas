@@ -277,6 +277,7 @@ Route::middleware(['auth', 'verified', 'hotel', 'reduced'])->group(function (): 
     Route::middleware('can:folio.view')->get('hotel/bookings/{booking}/statement', [FolioController::class, 'statement'])->name('hotel.bookings.statement');
     Route::middleware(['can:folio.charge', 'throttle:120,1'])->post('hotel/bookings/{booking}/charges', [FolioController::class, 'charge'])->name('hotel.bookings.charges.store');
     Route::middleware(['can:folio.payments', 'throttle:120,1'])->post('hotel/bookings/{booking}/payments', [FolioController::class, 'pay'])->name('hotel.bookings.payments.store');
+    Route::middleware(['can:deposits.refund', 'throttle:30,1'])->post('hotel/bookings/{booking}/refunds', [FolioController::class, 'refund'])->name('hotel.bookings.refunds.store');
     Route::middleware('throttle:60,1')->post('hotel/folio-lines/{line}/correct', [FolioController::class, 'correct'])->name('hotel.folio-lines.correct');
     Route::middleware('can:bookings.frontdesk')->group(function (): void {
         Route::post('hotel/bookings/{booking}/phones', [StayPhoneController::class, 'store'])->name('hotel.bookings.phones.store');

@@ -187,6 +187,31 @@ final class Folio
     }
 
     /**
+     * 0.40.1: money given back to the guest (after a cancellation or an
+     * overpayment). A payment line with a negative amount, never more than
+     * what the guest is owed.
+     */
+    public function refund(Booking $booking, Money $amount, string $method, ?string $reference, User $by): FolioLine
+    {
+        $owed = -$this->balance($booking);
+
+        if ($amount->isNegativeOrZero() || $amount->getMinorAmount()->toInt() > $owed) {
+            throw new InvalidArgumentException('A refund must be positive and no more than what the guest is owed.');
+        }
+
+        $line = FolioLine::query()->create([
+            'booking_id' => $booking->id, 'type' => 'payment', 'source' => 'manual',
+            'description' => (string) __('Refund to the guest: :method', ['method' => RestaurantSettings::methodLabel($method)]),
+            'amount_minor' => -$amount->getMinorAmount()->toInt(), 'method' => $method, 'reference' => $reference,
+            'created_by' => $by->getKey(),
+        ]);
+
+        Audit::record('folio.refund', 'Refund to the guest recorded on the room bill', subject: $booking, causer: $by, properties: ['line' => $line->id, 'method' => $method, 'amount_minor' => $line->amount_minor, 'reference' => $reference]);
+
+        return $line;
+    }
+
+    /**
      * Cancel a line with a line of the opposite amount (nothing is deleted).
      */
     public function correct(FolioLine $line, string $reason, User $by): FolioLine

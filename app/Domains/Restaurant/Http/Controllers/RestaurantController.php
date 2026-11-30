@@ -26,7 +26,8 @@ final class RestaurantController extends Controller
     public function __invoke(Request $request, TenantContext $context, TableAvailability $availability): Response
     {
         $hotel = $context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
         $data = $request->validate([
             'outlet' => ['nullable', 'string'],
             'date' => ['nullable', 'date_format:Y-m-d'],
@@ -97,7 +98,7 @@ final class RestaurantController extends Controller
             'status_label' => $b->status->label(),
             'source' => $b->source->label(),
             'notes' => $b->notes,
-            'next' => array_values(array_map(fn (TableBookingStatus $s): array => ['value' => $s->value, 'label' => $s->label()], array_filter($b->status->allowedNext(), fn (TableBookingStatus $s): bool => $s !== TableBookingStatus::Expired))),
+            'next' => array_values(array_map(fn (TableBookingStatus $s): array => ['value' => $s->value, 'label' => $s->action()], array_filter($b->status->allowedNext(), fn (TableBookingStatus $s): bool => $s !== TableBookingStatus::Expired))),
         ];
     }
 }
