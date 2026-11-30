@@ -30,6 +30,24 @@ enum TableBookingStatus: string
     }
 
     /**
+     * 0.40.1: the button that moves a booking to this status ("Cancel",
+     * not the status name "Cancelled").
+     */
+    public function action(): string
+    {
+        return match ($this) {
+            self::Requested => __('Back to waiting'),
+            self::Confirmed => __('Confirm'),
+            self::Arrived => __('Mark arrived'),
+            self::Finished => __('Mark finished'),
+            self::NoShow => __('Mark no-show'),
+            self::Cancelled => __('Cancel'),
+            self::Declined => __('Decline'),
+            self::Expired => __('Expire'),
+        };
+    }
+
+    /**
      * Statuses whose covers take seats.
      *
      * @return list<self>

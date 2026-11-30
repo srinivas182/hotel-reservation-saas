@@ -426,7 +426,13 @@ final class ReplyToGuest implements RequiresHotelContext, ShouldQueue
         }
 
         if (count($unanswered) > 1) {
-            $lines[] = 'The guest sent '.count($unanswered).' messages since your last reply: answer every question in them (rule 19).';
+            // 0.40.1 (EN-TC38): each message listed, so none is skipped.
+            $list = [];
+            foreach ($unanswered as $i => $message) {
+                $text = trim((string) ($message->type === 'audio' ? $message->transcript : $message->body));
+                $list[] = ($i + 1).') '.($text === '' ? '['.$message->type.']' : mb_substr(preg_replace('/\s+/u', ' ', $text) ?? $text, 0, 300));
+            }
+            $lines[] = 'The guest sent '.count($unanswered).' messages since your last reply. Answer EVERY one of them in your reply, in order (rule 19): '.implode(' | ', $list);
         }
 
         $language = $this->guestLanguage($conversation, $unanswered);
@@ -615,5 +621,16 @@ final class ReplyToGuest implements RequiresHotelContext, ShouldQueue
     private function markAnswered(Conversation $conversation, Message $latest): void
     {
         $conversation->forceFill(['last_answered_message_id' => $latest->id])->save();
+
+        // 0.40.1 (EN-TC38): a message that arrived while this answer was being
+        // prepared is answered next, even if its own job already gave up.
+        $newer = $conversation->messages()->where('direction', 'in')->where('type', '!=', 'reaction')
+            ->where(fn ($q) => $q->where('sent_at', '>', $latest->sent_at)
+                ->orWhere(fn ($same) => $same->where('sent_at', $latest->sent_at)->where('id', '>', $latest->id)))
+            ->orderByDesc('sent_at')->orderByDesc('id')->first();
+
+        if ($newer instanceof Message && $this->job !== null && ! $this->job instanceof \Illuminate\Queue\Jobs\SyncJob) {
+            self::schedule($newer);
+        }
     }
 }

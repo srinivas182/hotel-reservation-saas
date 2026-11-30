@@ -34,7 +34,8 @@ final class TodayController extends Controller
     public function index(Request $request, AvailabilityService $availability, BookingRequestPresenter $requests): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
         $today = $this->desk->today();
 
         $categories = RoomCategory::query()->where('active', true)->orderBy('sort_order')->orderBy('code')->get();

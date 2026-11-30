@@ -155,3 +155,24 @@ it('keeps the bill of a cancelled booking that was paid, showing what to refund'
             ->where('folio.can_charge', false)
             ->whereNot('folio.refund', null));
 });
+
+it('records money given back after a cancellation (Neha 3)', function (): void {
+    $manager = staffMember($this->hotel, SystemRole::Manager);
+    $booking = book($this->hotel, $this->category, '2026-11-20', '2026-11-22', phone: '+2250700000077');
+    asStaffOf($this->hotel, $manager)->post(route('hotel.bookings.payments.store', $booking), ['amount' => 20000, 'method' => 'cash'])->assertSessionHasNoErrors();
+    ($this->in)(fn () => $booking->forceFill(['status' => BookingStatus::Cancelled])->save());
+
+    $page = asStaffOf($this->hotel, $manager)->get(route('hotel.bookings.show', $booking));
+    $page->assertOk();
+    $page->assertInertia(fn ($p) => $p->where('folio.can_refund', true)->where('folio.refund_minor', 20000));
+
+    // Reception sees the amount to refund but cannot pay it out.
+    asStaffOf($this->hotel, $this->reception)->post(route('hotel.bookings.refunds.store', $booking), ['amount' => 20000, 'method' => 'cash'])->assertForbidden();
+    // Never more than what is owed.
+    asStaffOf($this->hotel, $manager)->post(route('hotel.bookings.refunds.store', $booking), ['amount' => 25000, 'method' => 'cash'])->assertSessionHasErrors('amount');
+
+    asStaffOf($this->hotel, $manager)->post(route('hotel.bookings.refunds.store', $booking), ['amount' => 20000, 'method' => 'cash', 'reference' => 'Caisse'])->assertSessionHasNoErrors();
+
+    expect(($this->in)(fn () => app(Folio::class)->balance($booking)))->toBe(0)
+        ->and(AuditLog::query()->where('event', 'folio.refund')->exists())->toBeTrue();
+});

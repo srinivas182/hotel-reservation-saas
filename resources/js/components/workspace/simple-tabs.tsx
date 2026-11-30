@@ -50,6 +50,7 @@ export function SimpleTabs() {
     return (
         <nav
             aria-label={t('Main')}
+            data-bottom-tabs
             className="fixed inset-x-0 bottom-0 z-40 grid border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
             style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}
         >

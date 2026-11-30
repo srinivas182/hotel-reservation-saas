@@ -2,7 +2,7 @@ import { Head, Link, router, useForm, usePoll } from '@inertiajs/react';
 import { toast } from 'sonner';
 import { heldFor, holdReply, isOffline } from '@/lib/outbox';
 import { Check, CheckCheck, Clock, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import BookingController from '@/actions/App/Domains/Bookings/Http/Controllers/BookingController';
 import InboxController from '@/actions/App/Domains/Conversations/Http/Controllers/InboxController';
@@ -776,9 +776,14 @@ export default function Inbox({
         only: ['conversations', 'conversation', 'inboxUnread', 'requests'],
     });
 
-    useEffect(() => {
-        bottom.current?.scrollIntoView({ block: 'end' });
-    }, [conversation?.id, conversation?.messages.length]);
+    // Scroll the thread itself (not the page) to the newest message.
+    const toNewest = () => {
+        const thread = bottom.current?.parentElement;
+        if (thread) {
+            thread.scrollTop = thread.scrollHeight;
+        }
+    };
+    useEffect(toNewest, [conversation?.id, conversation?.messages.length]);
 
     const query = (extra: Record<string, string>) => {
         const values = {
@@ -792,13 +797,52 @@ export default function Inbox({
         );
     };
 
+    // 0.40.1: the inbox fills exactly the space left under the header and
+    // any banners, so the list and the reply box are never cut off.
+    const frame = useRef<HTMLDivElement>(null);
+    const [frameHeight, setFrameHeight] = useState<number | undefined>();
+    useLayoutEffect(() => {
+        const fit = () => {
+            const top =
+                (frame.current?.getBoundingClientRect().top ?? 0) +
+                window.scrollY;
+            const visible = window.visualViewport?.height ?? window.innerHeight;
+            // The phone's bottom tabs cover the end of the page.
+            const tabs =
+                document.querySelector<HTMLElement>('[data-bottom-tabs]');
+            const covered =
+                tabs && getComputedStyle(tabs).display !== 'none'
+                    ? tabs.offsetHeight
+                    : 0;
+            setFrameHeight(Math.max(384, Math.floor(visible - top - covered)));
+        };
+        fit();
+        window.addEventListener('resize', fit);
+        window.visualViewport?.addEventListener('resize', fit);
+        const observer = new ResizeObserver(fit);
+        observer.observe(document.body);
+
+        return () => {
+            window.removeEventListener('resize', fit);
+            window.visualViewport?.removeEventListener('resize', fit);
+            observer.disconnect();
+        };
+    }, []);
+
+    // Once the inbox has its final height, the newest message is in view.
+    useEffect(toNewest, [frameHeight]);
+
     return (
         <>
             <Head title={t('Inbox')} />
-            <div className="grid h-[calc(100vh-4rem)] min-h-[32rem] grid-cols-1 md:grid-cols-[20rem_1fr]">
+            <div
+                ref={frame}
+                style={{ height: frameHeight }}
+                className="grid h-[calc(100dvh-4rem)] min-h-[24rem] grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden md:grid-cols-[20rem_1fr]"
+            >
                 <aside
                     className={cn(
-                        'flex flex-col border-r',
+                        'flex min-h-0 flex-col border-r',
                         conversation && 'hidden md:flex',
                     )}
                 >

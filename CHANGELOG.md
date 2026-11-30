@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Neha's failed tests of 30 November (0.40.1)
+
+#### Fixed
+
+- **Messages screen cut off** (Neha 1): the inbox now fills exactly the space under the header and any banners, and on phones the space above the bottom tabs. The conversation list scrolls on its own, and the newest message and the reply box stay in view.
+- **Names in the wrong language** (Neha 2): staff screens (Today, Bookings, Availability, Rates, Restaurant, Orders, Events) show room categories, outlets and other names in the language of the person using them, falling back to the hotel's main language when no translation is set.
+- **Refunding a cancelled booking** (Neha 3): the room bill now has **Record a refund** when money is owed to the guest, for owners and managers. It is never more than what is owed. When the money is a deposit, the room bill points to the Deposits page instead, so it is never refunded twice.
+- **Two messages in a row** (EN-TC38): the bot is given each waiting message, numbered, and must answer every one. A message that arrives while an answer is being prepared is always answered next.
+- **Dates in the past** (FR-TC03): the bot must say that a date has already passed and ask for new dates, and reads "du 25 au 27" as arrival and departure.
+- **Table bookings on WhatsApp** (RT-TC04, RT-TC05, RT-TC07):
+    - The bot asks for the name for the table and may offer one it knows ("Under the name Neha?"). It never takes the name silently from a room booking.
+    - The same table is never booked twice for a guest.
+    - The bot never asks again for details after a booking.
+- **Restaurant & Bar buttons** (Neha): the buttons now name the action ("Cancel", "Mark arrived", "Mark no-show"), not the status ("Cancelled").
+
 ### Extend a stay or leave early, accessibility checks (0.40.0)
 
 #### Added

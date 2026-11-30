@@ -43,7 +43,8 @@ final class BookingController extends Controller
     public function index(Request $request): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
 
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
@@ -86,7 +87,8 @@ final class BookingController extends Controller
     public function create(Request $request, QuotePresenter $quotes): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
 
         return Inertia::render('hotel/bookings/create', [
             'currency' => $hotel->currency,
@@ -177,7 +179,8 @@ final class BookingController extends Controller
     public function show(Request $request, Booking $booking, RoomAssignments $assignments, QuotePresenter $quotes): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
         $booking->load(['guest', 'category', 'bookingRooms.room']);
         $money = fn (int $minor): string => MoneyFormatter::format(Money::ofMinor($minor, $booking->currency), $locale);
         $snapshot = $booking->price_snapshot;
@@ -262,6 +265,10 @@ final class BookingController extends Controller
                     'methods' => array_map(fn (string $m): array => ['value' => $m, 'label' => \App\Domains\Folio\RestaurantSettings::methodLabel($m)], \App\Domains\Folio\RestaurantSettings::current()->methods()),
                     'can_charge' => ! $cancelled && request()->user()?->can('folio.charge') === true,
                     'can_pay' => request()->user()?->can('folio.payments') === true,
+                    // 0.40.1: money owed to the guest is recorded here, unless it is a deposit (Deposits page).
+                    'deposit_refund_due' => $depositDue = \App\Domains\Deposits\Models\DepositLink::query()->where('booking_id', $booking->id)->where('refund_status', 'due')->exists(),
+                    'can_refund' => $statement['balance_minor'] < 0 && ! $depositDue && request()->user()?->can('deposits.refund') === true,
+                    'refund_minor' => max(0, -$statement['balance_minor']),
                     'currency' => $hotel->currency,
                 ];
             })() : null,

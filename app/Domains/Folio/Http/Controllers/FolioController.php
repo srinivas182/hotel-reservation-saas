@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Folio\Http\Controllers;
 
 use App\Domains\Bookings\Models\Booking;
+use App\Domains\Deposits\Models\DepositLink;
 use App\Domains\Finance\Money\MoneyFormatter;
 use App\Domains\Finance\Taxes\TaxScope;
 use App\Domains\Folio\Folio;
@@ -22,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Inertia\Inertia;
 use InvalidArgumentException;
 
 final class FolioController extends Controller
@@ -61,6 +63,35 @@ final class FolioController extends Controller
         ]);
 
         $this->folio->pay($booking, $this->money((string) $data['amount']), (string) $data['method'], $data['reference'] ?? null, $user);
+
+        return back();
+    }
+
+    /**
+     * 0.40.1: record money given back to the guest. A deposit to refund is
+     * done on the Deposits page instead, so it is never refunded twice.
+     */
+    public function refund(Request $request, Booking $booking, #[CurrentUser] User $user): RedirectResponse
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
+            'method' => ['required', Rule::in(RestaurantSettings::current()->methods())],
+            'reference' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        if (DepositLink::query()->where('booking_id', $booking->id)->where('refund_status', 'due')->exists()) {
+            throw ValidationException::withMessages(['amount' => __('This booking has a deposit to refund: refund it on the Deposits page.')]);
+        }
+
+        try {
+            $this->folio->refund($booking, $this->money((string) $data['amount']), (string) $data['method'], $data['reference'] ?? null, $user);
+        } catch (InvalidArgumentException) {
+            throw ValidationException::withMessages(['amount' => __('The refund cannot be more than what the guest is owed (:amount).', [
+                'amount' => MoneyFormatter::format(Money::ofMinor(max(0, -$this->folio->balance($booking)), $this->context->hotel()->currency), app()->getLocale()),
+            ])]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Refund recorded.')]);
 
         return back();
     }

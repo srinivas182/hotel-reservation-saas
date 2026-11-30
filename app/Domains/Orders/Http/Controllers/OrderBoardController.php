@@ -45,7 +45,8 @@ final class OrderBoardController extends Controller
     public function index(MenuCatalog $catalog): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
         $outlets = Outlet::query()->where('active', true)->where('orders_enabled', true)->orderBy('sort_order')->get();
 
         $open = Order::query()->with(['lines', 'guest', 'outlet'])

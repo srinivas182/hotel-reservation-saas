@@ -25,7 +25,8 @@ final class RatesController extends Controller
     public function __invoke(Request $request, QuotePresenter $quotes): Response
     {
         $hotel = $this->context->hotel();
-        $locale = $hotel->default_locale;
+        // 0.40.1: names in the language of the person using the screen.
+        $locale = app()->getLocale();
         $settings = HotelSettings::current();
         $digits = Money::zero($hotel->currency)->getCurrency()->getDefaultFractionDigits();
         $major = fn (int $minor): string => (string) Money::ofMinor($minor, $hotel->currency)->getAmount();
