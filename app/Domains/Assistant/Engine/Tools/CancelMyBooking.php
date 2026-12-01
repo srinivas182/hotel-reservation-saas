@@ -6,6 +6,9 @@ namespace App\Domains\Assistant\Engine\Tools;
 
 use App\Domains\Ai\Models\HotelAssistantSettings;
 use App\Domains\BookingRequests\BookingChangeRequests;
+use App\Domains\BookingRequests\BookingRequest;
+use App\Domains\BookingRequests\BookingRequestService;
+use App\Domains\BookingRequests\BookingRequestStatus;
 use App\Domains\Bookings\BookingLifecycle;
 use App\Domains\Bookings\BookingStatus;
 use App\Domains\Bookings\Exceptions\BookingActionNotAllowed;
@@ -46,8 +49,45 @@ final class CancelMyBooking extends AssistantTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'booking_reference' => $schema->string()->description('The booking reference (e.g. CTH-26-0008), if the guest has several bookings'),
+            'booking_reference' => $schema->string()->description('The booking or request reference the guest gave (e.g. CTH-26-0008 or R-ABC123), exactly as written'),
+            'check_in' => $schema->string()->description('Arrival date of the booking or request to cancel, YYYY-MM-DD, when the guest gives dates instead of a reference'),
             'confirm' => $schema->boolean()->description('true only after the guest confirmed the cancellation')->required(),
+        ];
+    }
+
+    /**
+     * 0.40.2 (TC103): a request reception has not answered yet. The guest
+     * withdraws it after confirming; the held rooms go back on sale.
+     *
+     * @return array<string, mixed>
+     */
+    private function cancelRequest(BookingRequest $request, Conversation $conversation, bool $confirm): array
+    {
+        $key = "cancel-asked:{$conversation->id}:{$request->id}";
+
+        if (! $confirm || ! Cache::has($key)) {
+            Cache::put($key, true, now()->addMinutes(self::CONFIRM_MINUTES));
+
+            return [
+                'allowed' => true, 'cancelled' => false, 'is_request' => true,
+                'reference' => $request->reference,
+                'check_in' => $request->check_in->toDateString(), 'check_out' => $request->check_out->toDateString(),
+                'payment_rule' => 'Nothing was paid: nothing to refund.',
+                'next_step' => 'This is a booking request reception has not answered yet. Tell the guest which request (dates) will be cancelled and ask them to confirm. Call again with confirm=true only after a clear yes.',
+            ];
+        }
+
+        try {
+            app(BookingRequestService::class)->withdrawByGuest($request);
+        } catch (\Throwable) {
+            return ['cancelled' => false, 'next_step' => 'Reception has just answered this request. Pass the cancellation to reception (handover, reason "cancellation: '.$request->reference.'").'];
+        }
+
+        Cache::forget($key);
+
+        return [
+            'cancelled' => true, 'is_request' => true, 'reference' => $request->reference,
+            'next_step' => 'Tell the guest their booking request is cancelled and nothing is owed. Do not hand over.',
         ];
     }
 
@@ -66,14 +106,50 @@ final class CancelMyBooking extends AssistantTool
         // 0.39.2: by the guest linked to this number or any guest with the same phone.
         $bookings = app(GuestBookings::class)->forConversation($conversation, [BookingStatus::Tentative, BookingStatus::Confirmed]);
 
+        // 0.40.2 (TC103): requests reception has not answered yet count too.
+        $requests = BookingRequest::query()->where('conversation_id', $conversation->id)
+            ->where('status', BookingRequestStatus::Pending->value)
+            ->whereDate('check_out', '>=', now()->toDateString())->orderBy('check_in')->get();
+
         $reference = strtoupper(trim((string) ($arguments['booking_reference'] ?? '')));
-        $booking = $reference !== '' ? $bookings->firstWhere('reference', $reference) : ($bookings->count() === 1 ? $bookings->first() : null);
+        $checkIn = trim((string) ($arguments['check_in'] ?? ''));
+        $byDate = fn ($items) => $items->filter(fn ($item): bool => $item->check_in->toDateString() === $checkIn)->values();
+
+        if ($reference !== '') {
+            $booking = $bookings->firstWhere('reference', $reference);
+            $request = $booking === null ? $requests->firstWhere('reference', $reference) : null;
+        } elseif ($checkIn !== '') {
+            $booking = $byDate($bookings)->count() === 1 ? $byDate($bookings)->first() : null;
+            $request = $booking === null && $byDate($requests)->count() === 1 ? $byDate($requests)->first() : null;
+        } else {
+            $booking = $bookings->count() === 1 && $requests->isEmpty() ? $bookings->first() : null;
+            $request = $requests->count() === 1 && $bookings->isEmpty() ? $requests->first() : null;
+        }
+
+        if ($request instanceof BookingRequest) {
+            return $this->cancelRequest($request, $conversation, (bool) ($arguments['confirm'] ?? false));
+        }
 
         if ($booking === null) {
+            $list = [
+                ...$bookings->map(fn (Booking $b): string => 'booking '.$b->reference.' ('.$b->check_in->toDateString().' to '.$b->check_out->toDateString().')')->all(),
+                ...$requests->map(fn (BookingRequest $r): string => 'request '.$r->reference.' waiting for reception ('.$r->check_in->toDateString().' to '.$r->check_out->toDateString().')')->all(),
+            ];
+
+            // 0.40.2 (TC26): a reference that is not theirs is said to be not found, never swapped for another booking.
+            if ($reference !== '') {
+                return [
+                    'found' => false,
+                    'reference_asked' => $reference,
+                    'next_step' => 'Tell the guest that no booking '.$reference.' was found for this WhatsApp number and ask them to check the reference. Do not offer or cancel another booking unless the guest asks about it.',
+                    'other_bookings_of_this_number' => $list,
+                ];
+            }
+
             return [
-                'found' => $bookings->isNotEmpty(),
-                'bookings' => $bookings->map(fn (Booking $b): string => $b->reference.' ('.$b->check_in->toDateString().' to '.$b->check_out->toDateString().')')->values()->all(),
-                'next_step' => $bookings->isEmpty() ? 'This WhatsApp number has no booking that can be cancelled. Never invent one.' : 'Ask the guest which booking they mean.',
+                'found' => $list !== [],
+                'bookings' => $list,
+                'next_step' => $list === [] ? 'This WhatsApp number has no booking or request that can be cancelled. Say so; never invent one.' : 'Ask the guest which one they mean (reference or dates).',
             ];
         }
 

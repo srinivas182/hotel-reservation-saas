@@ -19,7 +19,7 @@ enum BookingRequestStatus: string
             self::Approved => __('Approved'),
             self::Declined => __('Declined'),
             self::Expired => __('Expired'),
-            self::Withdrawn => __('Replaced by a new request'),
+            self::Withdrawn => __('Withdrawn (cancelled by the guest or replaced)'),
         };
     }
 }

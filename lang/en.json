@@ -3973,5 +3973,8 @@
     "Record money you gave back to the guest (up to :amount).": "Record money you gave back to the guest (up to :amount).",
     "Record refund": "Record refund",
     "The money to give back is a deposit: refund it on the Deposits page.": "The money to give back is a deposit: refund it on the Deposits page.",
-    "Refund to the guest recorded on the room bill": "Refund to the guest recorded on the room bill"
+    "Refund to the guest recorded on the room bill": "Refund to the guest recorded on the room bill",
+    "Withdrawn (cancelled by the guest or replaced)": "Withdrawn (cancelled by the guest or replaced)",
+    "Go to date": "Go to date",
+    "The guest cancelled their booking request on WhatsApp": "The guest cancelled their booking request on WhatsApp"
 }

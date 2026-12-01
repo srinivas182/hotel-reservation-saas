@@ -3973,5 +3973,8 @@
     "Record money you gave back to the guest (up to :amount).": "Enregistrez l’argent rendu au client (jusqu’à :amount).",
     "Record refund": "Enregistrer le remboursement",
     "The money to give back is a deposit: refund it on the Deposits page.": "L’argent à rendre est un acompte : remboursez-le depuis la page Acomptes.",
-    "Refund to the guest recorded on the room bill": "Remboursement au client enregistré sur la note"
+    "Refund to the guest recorded on the room bill": "Remboursement au client enregistré sur la note",
+    "Withdrawn (cancelled by the guest or replaced)": "Retirée (annulée par le client ou remplacée)",
+    "Go to date": "Aller à la date",
+    "The guest cancelled their booking request on WhatsApp": "Le client a annulé sa demande de réservation sur WhatsApp"
 }

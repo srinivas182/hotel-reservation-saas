@@ -72,7 +72,17 @@ final class TranscribeMessage implements RequiresHotelContext, ShouldQueue
         $latinHotel = collect(HotelAssistantSettings::current()->languages ?? ['fr', 'en'])->every(fn ($l): bool => in_array($l, ['fr', 'en', 'es', 'pt', 'de', 'it', 'nl', 'sw', 'yo', 'ha', 'wo'], true));
         $text = $latinHotel && count($words) <= 3 && preg_match('/\p{Latin}/u', $result->text) !== 1 ? '' : $result->text;
 
+        // 0.40.2 (TC122): a transcript far shorter than the recording was
+        // probably cut off (speech is about 2 words a second). The length
+        // comes from the speech model, or else from the file size (a
+        // WhatsApp voice note is about 2 KB a second).
+        $seconds = $result->run->audio_seconds > 0
+            ? $result->run->audio_seconds
+            : (int) round((int) rescue(fn (): int => \Illuminate\Support\Facades\Storage::disk('local')->size($path), 0, false) / 2000);
+        $partial = $text !== '' && $seconds >= 5 && count($words) < $seconds * 1.2;
+
         $message->forceFill([
+            'media' => [...(array) $message->media, 'transcript_maybe_cut' => $partial, 'seconds' => $seconds],
             'transcript' => $text === '' ? null : \App\Domains\Conversations\CardNumberMask::mask($text),
             'transcript_language' => $language,
             'language' => $language ?? $message->language,

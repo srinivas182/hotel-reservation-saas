@@ -107,3 +107,12 @@ it('shows the public menu of a hotel still on its trial', function (): void {
 
     $this->get('/m/first-class-lodge/restaurant')->assertOk()->assertSee('Poulet braisé');
 });
+
+it('shows a missing dish name next to the field, not an error page (HP-56)', function (): void {
+    $owner = staffMember($this->hotel, SystemRole::Owner);
+
+    asStaffOf($this->hotel, $owner)
+        ->post(route('hotel.restaurant.menu.items.store'), ['menu_section_id' => $this->section->id, 'name' => ['fr' => '', 'en' => ''], 'price' => 1000, 'active' => true])
+        ->assertRedirect()
+        ->assertSessionHasErrors('name');
+});

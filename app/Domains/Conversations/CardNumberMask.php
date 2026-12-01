@@ -32,6 +32,18 @@ final class CardNumberMask
             return '•••• •••• •••• '.substr($digits, -4);
         }, $text);
 
+        // 0.40.2 (TC124): next to the word card/carte, any run of 8 or more
+        // digits is masked even when it is not a full valid number (a voice
+        // note cut short, a number typed in two messages).
+        if (preg_match('/\b(cards?|cartes?|visa|master\s?card|mastercard|amex|cb)\b/iu', $text) === 1) {
+            $text = (string) preg_replace_callback('/(?<![\d•])(?:\d[ .\-]?){7,18}\d(?!\d)/u', function (array $m) use (&$found): string {
+                $digits = (string) preg_replace('/\D/', '', $m[0]);
+                $found = true;
+
+                return str_repeat('•', max(4, strlen($digits) - 4)).substr($digits, -4);
+            }, $text);
+        }
+
         // 0.39.3: next to a card number, a plain "code" or "the code is 123"
         // is the security code too (a spoken voice note, TC124).
         if ($found) {

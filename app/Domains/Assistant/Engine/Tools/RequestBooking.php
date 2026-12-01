@@ -41,6 +41,7 @@ final class RequestBooking extends AssistantTool
             'check_in' => $schema->string()->description('Arrival date, YYYY-MM-DD')->required(),
             'check_out' => $schema->string()->description('Departure date, YYYY-MM-DD')->required(),
             'adults' => $schema->integer()->required(),
+            'guests_given_by_guest' => $schema->boolean()->description('true only if the guest said how many adults and children will stay')->required(),
             'children_ages' => $schema->array()->items($schema->integer()),
             'rooms' => $schema->integer(),
             'breakfast' => $schema->boolean(),
@@ -81,6 +82,11 @@ final class RequestBooking extends AssistantTool
             breakfast: (bool) ($arguments['breakfast'] ?? false),
             extraBed: (bool) ($arguments['extra_bed'] ?? false),
         );
+
+        // 0.40.2 (TC72): never sent with a number of guests the guest did not give.
+        if (($arguments['guests_given_by_guest'] ?? true) === false) {
+            return ['request_sent' => false, 'need' => 'number_of_guests', 'next_step' => 'Ask how many adults will stay and the age of each child, then quote and send the request.'];
+        }
 
         if ($this->context->isPractice()) {
             return ['practice' => true, 'request_sent' => false, 'note' => 'Practice screen: no request was created. In a real conversation the request goes to reception and the rooms are held.'];
