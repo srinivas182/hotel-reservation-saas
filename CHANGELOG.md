@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Pooja's failed tests of 30 November (0.40.2)
+
+#### Fixed (WhatsApp assistant)
+
+- **Number of guests** (TC19, TC72): the price and booking tools refuse to work without the number of guests the guest gave; the bot asks instead of assuming 1 adult.
+- **More rooms than are free** (TC21): no total is given for rooms that cannot be booked. The bot gets how many are free and the price for those, and offers other categories for the rest.
+- **Explaining a price** (TC66, TC67): every quote says how the total is made (nights × price, extra guest, breakfast). With no taxes set up, the bot is told never to mention taxes.
+- **Groups larger than the hotel** (TC74): the bot knows how many rooms the hotel has and says so at once, instead of taking the name for a request that cannot fit.
+- **Cancelling** (TC26, TC103):
+    - A reference that is not this guest's is answered "not found"; another booking is never swapped in.
+    - A request reception has not answered yet can be cancelled by the guest (after confirming); the held rooms go back on sale.
+    - The guest's bookings now also list requests waiting for reception.
+- **Language** (TC108): a reply written in another language than the guest's is written again before it is sent.
+- **Voice notes** (TC122, TC124):
+    - A transcript much shorter than the recording is marked as possibly cut; the bot answers what it heard and asks whether there was more.
+    - Next to the word card/carte, any run of 8 or more digits is masked, even a number cut short.
+- **Events** (TC145): without the Events module, the bot never promises an events team or a quote. It collects the details and alerts reception.
+- **Prompt:** the bot never says it will check later or asks the guest to wait (TC26). It says it cannot convert currencies or match another hotel's price, and still gives its own price (TC78).
+
+#### Fixed (hotel panel)
+
+- **Dish without a name** (HP-56): the message appears next to the field instead of an error page.
+- **Availability** (TC21): a "Go to date" field jumps to any date, for example February 2027.
+
 ### Neha's failed tests of 30 November (0.40.1)
 
 #### Fixed

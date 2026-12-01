@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Assistant\Engine\Tools;
 
+use App\Domains\BookingRequests\BookingRequest;
+use App\Domains\BookingRequests\BookingRequestStatus;
 use App\Domains\Bookings\BookingStatus;
 use App\Domains\Bookings\GuestBookings;
 use App\Domains\Bookings\Models\Booking;
@@ -60,13 +62,24 @@ final class MyBookings extends AssistantTool
             }
         }
 
-        if ($bookings->isEmpty()) {
+        // 0.40.2 (TC103): requests reception has not answered yet.
+        $requests = $conversation === null || $reference !== '' ? collect() : BookingRequest::query()
+            ->where('conversation_id', $conversation->id)->where('status', BookingRequestStatus::Pending->value)
+            ->whereDate('check_out', '>=', now()->toDateString())->orderBy('check_in')->get()
+            ->map(fn (BookingRequest $r): array => [
+                'reference' => $r->reference, 'status' => 'request waiting for reception',
+                'check_in' => $r->check_in->toDateString(), 'check_out' => $r->check_out->toDateString(),
+                'rooms' => $r->rooms, 'adults' => $r->adults,
+            ])->values()->all();
+
+        if ($bookings->isEmpty() && $requests === []) {
             return ['found' => false, 'next_step' => 'This WhatsApp number has no upcoming booking. If the guest booked with another number or name, ask for the reference and offer to pass the question to reception.'];
         }
 
         return [
             'found' => true,
             'bookings' => $bookings->map(fn (Booking $b): array => $this->describe($b))->values()->all(),
+            'requests_waiting_for_reception' => $requests,
         ];
     }
 

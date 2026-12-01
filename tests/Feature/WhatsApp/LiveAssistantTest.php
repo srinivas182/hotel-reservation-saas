@@ -89,8 +89,9 @@ it('answers a guest message once, 8 seconds later', function (): void {
 
 it('alerts staff about a discount question but keeps answering the guest', function (): void {
     HotelAssistantAgent::fake([
-        aiReply('Le paiement immédiat donne déjà la meilleure remise. Souhaitez-vous réserver ?', ['intent' => 'price_question']),
-        aiReply('Avec plaisir. À quel nom dois-je faire la demande ?', ['intent' => 'booking_request']),
+        // 0.40.2: the guest writes in English, so the replies are tagged English.
+        aiReply('Le paiement immédiat donne déjà la meilleure remise. Souhaitez-vous réserver ?', ['intent' => 'price_question', 'language' => 'en']),
+        aiReply('Avec plaisir. À quel nom dois-je faire la demande ?', ['intent' => 'booking_request', 'language' => 'en']),
     ]);
 
     webhookPost($this, [inbound('wamid.IN1', message: ['text' => ['body' => 'Is 10% the maximum or can I get more discount?']])]);

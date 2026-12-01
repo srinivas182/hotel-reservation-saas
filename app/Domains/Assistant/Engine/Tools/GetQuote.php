@@ -33,7 +33,7 @@ final class GetQuote extends AssistantTool
 
     public function description(): string
     {
-        return 'Exact price of a stay from the hotel\'s rates, with taxes and any reason it cannot be booked. Always use this before stating any price.';
+        return 'Exact price of a stay from the hotel\'s rates, with taxes, how the total is made and any reason it cannot be booked. Always use this before stating any price. Only call it with the number of guests the guest gave: if they did not say, set guests_given_by_guest=false (it then tells you to ask).';
     }
 
     public function schema(JsonSchema $schema): array
@@ -42,7 +42,8 @@ final class GetQuote extends AssistantTool
             'category_code' => $schema->string()->description('Room category code from list_room_categories')->required(),
             'check_in' => $schema->string()->description('Arrival date, YYYY-MM-DD')->required(),
             'check_out' => $schema->string()->description('Departure date, YYYY-MM-DD')->required(),
-            'adults' => $schema->integer()->description('Number of adults')->required(),
+            'adults' => $schema->integer()->description('Number of adults, as the guest said')->required(),
+            'guests_given_by_guest' => $schema->boolean()->description('true only if the guest said how many adults (and children) will stay; never assume 1 or 2')->required(),
             'children_ages' => $schema->array()->items($schema->integer())->description('Ages of children, if any'),
             'rooms' => $schema->integer()->description('Number of rooms, default 1'),
             'breakfast' => $schema->boolean()->description('Whether breakfast is wanted'),
@@ -69,6 +70,11 @@ final class GetQuote extends AssistantTool
 
         if ($checkIn === null || $checkOut === null) {
             return ['error' => 'Dates must be YYYY-MM-DD.'];
+        }
+
+        // 0.40.2 (TC19, TC72): the number of guests is asked, never assumed.
+        if (($arguments['guests_given_by_guest'] ?? true) === false) {
+            return ['need' => 'number_of_guests', 'next_step' => 'Ask the guest how many adults will stay, and the age of each child, before giving any price. Do not assume 1 or 2.'];
         }
 
         $rooms = max(1, (int) ($arguments['rooms'] ?? 1));
@@ -108,8 +114,46 @@ final class GetQuote extends AssistantTool
                 $coupon = ['code' => (string) $arguments['coupon_code'], 'valid' => false, 'reason' => $e->getMessage()];
             }
         }
+        // 0.40.2 (TC21): fewer rooms free than asked. The total for all the
+        // rooms asked is not a price the guest can book, so it is not given;
+        // the price for the rooms that are free is.
+        $fewerRooms = null;
+        $shortOfRooms = collect($quote->issues)->first(fn (QuoteIssue $i): bool => $i->code === 'not_available');
+        if ($shortOfRooms !== null) {
+            $free = $quote->nights === [] ? 0 : (int) min(array_column($quote->nights, 'available'));
+            if ($free >= 1 && $free < $rooms) {
+                $smaller = app(QuoteService::class)->quote(new StayRequest(
+                    categoryId: $category->id, checkIn: $checkIn, checkOut: $checkOut,
+                    adults: max($free, min((int) ($arguments['adults'] ?? 1), $free * $category->max_adults)),
+                    childAges: [], rooms: $free,
+                    breakfast: (bool) ($arguments['breakfast'] ?? false), extraBed: (bool) ($arguments['extra_bed'] ?? false),
+                ));
+                if ($smaller->bookable()) {
+                    $fewerRooms = ['rooms_free' => $free, 'total_for_the_rooms_free' => $format($smaller->total), 'note' => 'Only '.$free.' room(s) of this category are free on every night. This total is for '.$free.' room(s); ask whether the guest wants them, how the guests share them, or another category for the others.'];
+                }
+            } else {
+                $fewerRooms = ['rooms_free' => $free];
+            }
+        }
+
         $deposits = app(Deposits::class);
         $prepay = $deposits->prepayPrice($total->getMinorAmount()->toInt(), $total->getCurrency()->getCurrencyCode());
+        $lines = array_values(array_filter($quote->lines, fn (array $l): bool => $l['amount']->isPositive() || $l['code'] === 'breakfast_included'));
+        $roomTaxes = [...$taxes($quote->roomTaxes), ...$taxes($quote->breakfastTaxes)];
+
+        if ($shortOfRooms !== null) {
+            return [
+                'category' => $category->localizedName($this->context->locale, $hotel->default_locale),
+                'check_in' => $checkIn->toDateString(),
+                'check_out' => $checkOut->toDateString(),
+                'bookable' => false,
+                'rooms_asked' => $rooms,
+                'problems' => array_map(fn (QuoteIssue $i): array => ['code' => $i->code, 'message' => $i->message], $quote->issues),
+                'nights' => array_map(fn (array $n): array => ['date' => $n['date'], 'price_per_room' => $format($n['rate']), 'rooms_free' => $n['available']], $quote->nights),
+                'fewer_rooms' => $fewerRooms,
+                'next_step' => 'Say clearly that only the rooms_free of this category are free (not '.$rooms.'), give total_for_the_rooms_free if present, and offer other categories (check_availability) for the rest. Never give a total for '.$rooms.' rooms.',
+            ];
+        }
 
         return [
             'category' => $category->localizedName($this->context->locale, $hotel->default_locale),
@@ -121,8 +165,11 @@ final class GetQuote extends AssistantTool
             // Per room and per night; with several rooms, also the night for all of them, so the reply never multiplies.
             'nights' => array_map(fn (array $n): array => ['date' => $n['date'], 'price_per_room' => $format($n['rate'])] + ($rooms > 1 ? ['price_all_rooms' => $format($n['rate']->multipliedBy($rooms))] : []) + ['rooms_free' => $n['available']], $quote->nights),
             'lines' => array_map(fn (array $l): array => ['item' => $l['label'], 'quantity' => $l['quantity'], 'amount' => $format($l['amount'])], $quote->lines),
+            // 0.40.2 (TC66, TC67): how the total is made, to explain a price.
+            'how_the_total_is_made' => implode(' + ', array_map(fn (array $l): string => $l['label'].' '.$l['quantity'].' × '.$format($l['unit']).' = '.$format($l['amount']), $lines)),
             'subtotal' => $format($quote->subtotal),
-            'taxes' => [...$taxes($quote->roomTaxes), ...$taxes($quote->breakfastTaxes)],
+            'taxes' => $roomTaxes,
+            'taxes_note' => $roomTaxes === [] ? 'No taxes apply to this stay: never mention taxes.' : null,
             'total_to_pay' => $format($total),
             'coupon' => $coupon,
             'payment_options' => $prepay === null ? null : [

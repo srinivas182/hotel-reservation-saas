@@ -405,6 +405,16 @@ export default function Calendar(props: Props) {
                         >
                             <ChevronRight />
                         </Button>
+                        <Input
+                            type="date"
+                            aria-label={t('Go to date')}
+                            title={t('Go to date')}
+                            className="w-40"
+                            value={props.start}
+                            onChange={(e) =>
+                                e.target.value && go(e.target.value)
+                            }
+                        />
                         <select
                             aria-label={t('Days shown')}
                             className="flex h-9 rounded-md border border-input bg-transparent px-2 text-sm"

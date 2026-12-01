@@ -29,9 +29,14 @@ final class ListRoomCategories extends AssistantTool
     {
         $hotel = app(TenantContext::class)->hotel();
 
-        return ['categories' => RoomCategory::query()->where('active', true)->orderBy('sort_order')->orderBy('code')->get()
+        // 0.40.2 (TC74): how many rooms the hotel has, so a group larger than
+        // the hotel is told so at once.
+        $categories = RoomCategory::query()->where('active', true)->withCount('rooms')->orderBy('sort_order')->orderBy('code')->get();
+
+        return ['rooms_in_hotel' => (int) $categories->sum('rooms_count'), 'categories' => $categories
             ->map(fn (RoomCategory $c): array => [
                 'code' => $c->code,
+                'rooms_in_hotel' => (int) $c->rooms_count,
                 'name' => $c->localizedName($this->context->locale, $hotel->default_locale),
                 'max_adults' => $c->max_adults,
                 'max_children' => $c->max_children,

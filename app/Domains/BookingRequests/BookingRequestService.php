@@ -322,6 +322,26 @@ final class BookingRequestService
     }
 
     /**
+     * 0.40.2 (TC103): the guest cancels their own request before reception
+     * answered it on WhatsApp. The held rooms go back on sale at once.
+     */
+    public function withdrawByGuest(BookingRequest $request): void
+    {
+        $this->assertPending($request);
+
+        DB::transaction(function () use ($request): void {
+            $this->releaseHold($request);
+            $request->forceFill([
+                'status' => BookingRequestStatus::Withdrawn,
+                'decline_reason' => 'cancelled by the guest on WhatsApp',
+                'decided_at' => now(),
+            ])->save();
+        });
+
+        Audit::record('booking_requests.withdrawn', 'The guest cancelled their booking request on WhatsApp', subject: $request, properties: ['reference' => $request->reference]);
+    }
+
+    /**
      * Expire pending requests whose hold time has passed (current hotel).
      */
     public function expireDue(): int

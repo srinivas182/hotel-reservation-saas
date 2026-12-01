@@ -29,6 +29,7 @@ use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -215,7 +216,10 @@ final class MenuController extends Controller
         ]);
 
         $names = array_filter((array) $data['name'], fn ($v): bool => is_string($v) && trim($v) !== '');
-        abort_if($names === [], 422, (string) __('Give the dish a name.'));
+        // 0.40.2 (HP-56): shown next to the name field, not as an error page.
+        if ($names === []) {
+            throw ValidationException::withMessages(['name' => __('Give the dish a name.')]);
+        }
 
         return array_filter([
             'menu_section_id' => $data['menu_section_id'] ?? null,

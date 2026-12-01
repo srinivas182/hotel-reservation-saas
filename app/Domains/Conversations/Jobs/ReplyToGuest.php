@@ -194,6 +194,8 @@ final class ReplyToGuest implements RequiresHotelContext, ShouldQueue
                 $conversation->id,
                 $conversation->contact?->guest?->name(),
                 $this->situation($context, $conversation, $unanswered, $waiting),
+                // 0.40.2 (TC108): a reply in another language is written again.
+                $this->guestLanguage($conversation, $unanswered),
             );
         } finally {
             $typing->stop();
@@ -374,7 +376,12 @@ final class ReplyToGuest implements RequiresHotelContext, ShouldQueue
         $turns = [];
         foreach ($messages as $message) {
             $text = match ($message->type) {
-                'audio' => $message->transcript !== null ? '[Voice note] '.$message->transcript : '[Voice note]',
+                'audio' => match (true) {
+                    $message->transcript === null => '[Voice note]',
+                    // 0.40.2 (TC122): answer what was heard, then ask whether there was more.
+                    (bool) ($message->media['transcript_maybe_cut'] ?? false) => '[Voice note, the transcript may be cut short: answer what was heard, then ask whether they asked anything else] '.$message->transcript,
+                    default => '[Voice note] '.$message->transcript,
+                },
                 'image' => '[The guest sent a photo]'.($message->body ? ' '.$message->body : ''),
                 'document' => '[The guest sent a document]',
                 'video' => '[The guest sent a video]'.($message->body ? ' '.$message->body : ''),
