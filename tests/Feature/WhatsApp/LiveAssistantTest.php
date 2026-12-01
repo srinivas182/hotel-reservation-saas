@@ -562,3 +562,19 @@ it('does not pass a complete answer to staff because the model left out its conf
     $conversation = ($this->in)(fn () => Conversation::query()->sole());
     expect($conversation->needs_attention)->toBeFalse()->and($conversation->mode)->toBe(ConversationMode::Assistant);
 });
+
+it('answers a new message even when the answer reads like the previous one (0.40.3, EN-TC38)', function (): void {
+    HotelAssistantAgent::fake([
+        aiReply('Bonjour ! Comment puis-je vous aider ?', ['intent' => 'greeting']),
+        aiReply('Oui, le Wi-Fi est gratuit dans tout l’hôtel.', ['intent' => 'faq']),
+        aiReply('Oui, le Wi-Fi est gratuit dans tout l’hôtel.', ['intent' => 'faq']),
+    ]);
+
+    foreach (['Bonjour', 'Le Wi-Fi est gratuit ?', 'Et dans le restaurant aussi, le wifi ?'] as $i => $text) {
+        webhookPost($this, [inbound('wamid.W'.$i, message: ['text' => ['body' => $text]])]);
+        runReplies($this);
+        $this->travel(1)->minutes();
+    }
+
+    expect(assistantMessages($this))->toHaveCount(3);
+});

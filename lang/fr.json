@@ -3976,5 +3976,7 @@
     "Refund to the guest recorded on the room bill": "Remboursement au client enregistré sur la note",
     "Withdrawn (cancelled by the guest or replaced)": "Retirée (annulée par le client ou remplacée)",
     "Go to date": "Aller à la date",
-    "The guest cancelled their booking request on WhatsApp": "Le client a annulé sa demande de réservation sur WhatsApp"
+    "The guest cancelled their booking request on WhatsApp": "Le client a annulé sa demande de réservation sur WhatsApp",
+    ":count rooms · :sellable sellable tonight · up to :max guests (:adults adults, :children children)": ":count chambres · :sellable vendables ce soir · jusqu’à :max personnes (:adults adultes, :children enfants)",
+    "Name missing in: :languages. Staff and guests using those languages see it in another language.": "Nom manquant en : :languages. Le personnel et les clients qui utilisent ces langues le voient dans une autre langue."
 }

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Neha's retest of 1 December (0.40.3)
+
+#### Fixed
+
+- **"A member of our team will reply" after a pause** (FR-TC03): while a colleague was awaited, the holding message went out even when the assistant had already answered and the guest simply had not replied yet. It now goes only when the guest's latest message really has no answer.
+- **Third message not answered** (EN-TC38): an answer that read exactly like a reply sent in the last 10 minutes was held back as a duplicate. An answer to a new guest message is now always sent; only a real double send is stopped.
+
+#### Changed
+
+- **Rooms page** (Neha 2, Pooja TC104): each category shows its limits ("up to 4 guests (3 adults, 1 child)") and warns when its name is missing in one of the hotel's languages. That is why "Supérieure" showed on an English screen: the category has no English name.
+
 ### Pooja's failed tests of 30 November (0.40.2)
 
 #### Fixed (WhatsApp assistant)

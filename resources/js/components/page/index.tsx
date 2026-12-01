@@ -85,7 +85,7 @@ export function Section({
     children,
 }: {
     title: string;
-    description?: string;
+    description?: ReactNode;
     actions?: ReactNode;
     aside?: boolean;
     flush?: boolean;

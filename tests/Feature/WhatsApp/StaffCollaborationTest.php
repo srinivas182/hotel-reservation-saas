@@ -99,6 +99,22 @@ it('sends one holding message to a guest left waiting, and alerts staff again', 
     expect(($this->in)(fn () => $this->conversation->fresh()->waiting_since))->toBeNull();
 });
 
+it('sends no holding message when the assistant already answered the guest (0.40.3, FR-TC03)', function (): void {
+    ($this->in)(fn () => $this->conversation->update(['mode' => ConversationMode::Staff]));
+    webhookPost($this, [inbound('wamid.IN2', message: ['text' => ['body' => 'Je souhaite réserver du 10 au 12 janvier.']])]);
+    // The assistant answers while a colleague is awaited; now it is the guest's turn.
+    $this->travel(1)->minutes();
+    ($this->in)(fn () => Message::query()->create([
+        'conversation_id' => $this->conversation->id, 'direction' => 'out', 'type' => 'text', 'source' => MessageSource::Assistant,
+        'body' => 'Quelle catégorie souhaitez-vous ?', 'status' => App\Domains\Conversations\MessageStatus::Sent, 'sent_at' => now(),
+    ]));
+    $this->travel(20)->minutes();
+
+    $this->artisan('conversations:check-waiting');
+
+    expect(($this->in)(fn () => Message::query()->where('source', MessageSource::System->value)->count()))->toBe(0);
+});
+
 it('adds the opening time to the holding message when reception is closed', function (): void {
     ($this->in)(fn () => HotelSettings::current()->update(['staffed_hours' => ['fri' => [['from' => '08:00', 'to' => '20:00']]]]));
     ($this->in)(fn () => $this->conversation->update(['mode' => ConversationMode::Staff]));

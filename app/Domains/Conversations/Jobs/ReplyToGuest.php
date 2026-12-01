@@ -261,12 +261,18 @@ final class ReplyToGuest implements RequiresHotelContext, ShouldQueue
     /**
      * 0.39.2: one copy only: the same text the assistant sent to this guest
      * in the last 10 minutes is not sent again (testers saw the hand-over
-     * message two or three times).
+     * message two or three times). Since 0.40.3 an ordinary answer is held
+     * back only if the guest has not written since that text went out.
      */
     private function send(Conversation $conversation, string $text, MessageSender $sender, ConversationHandover $handover, bool $quiet = false): void
     {
+        // 0.40.3 (EN-TC38): an answer is held back only when the guest has not
+        // written since the same text went out; an answer to a new message
+        // is always sent, even if it happens to read the same.
+        $lastGuest = $conversation->messages()->where('direction', 'in')->where('type', '!=', 'reaction')->max('sent_at');
         $sentAlready = $conversation->messages()->where('source', MessageSource::Assistant->value)
             ->where('sent_at', '>', now()->subMinutes(10))
+            ->when(! $quiet && $lastGuest !== null, fn ($q) => $q->where('sent_at', '>=', $lastGuest))
             ->pluck('body')
             ->contains(fn (?string $body): bool => trim((string) $body) === trim($text));
 
