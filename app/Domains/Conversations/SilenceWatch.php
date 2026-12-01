@@ -41,6 +41,13 @@ final class SilenceWatch
             ->get();
 
         foreach ($waiting as $conversation) {
+            // 0.40.3 (Neha FR-TC03): while staff are awaited the assistant keeps
+            // answering. When the guest's latest message was answered, it is the
+            // guest's turn: no "a member of our team will reply" message.
+            if ($this->answered($conversation)) {
+                continue;
+            }
+
             $locale = $this->locale($conversation, $hotel->default_locale);
             $text = $this->engine->handoverMessage($settings, $locale);
             $hours = StaffedHours::forCurrentHotel($hotel);
@@ -88,6 +95,18 @@ final class SilenceWatch
         }
 
         return $count;
+    }
+
+    /**
+     * Whether a reply (assistant, staff or hotel system) was sent after the
+     * guest's latest message.
+     */
+    private function answered(Conversation $conversation): bool
+    {
+        $lastIn = $conversation->messages()->where('direction', 'in')->where('type', '!=', 'reaction')->max('sent_at');
+        $lastOut = $conversation->messages()->where('direction', 'out')->whereNotIn('status', [MessageStatus::Draft->value, MessageStatus::Failed->value, MessageStatus::Discarded->value])->max('sent_at');
+
+        return $lastIn !== null && $lastOut !== null && (string) $lastOut >= (string) $lastIn;
     }
 
     /**

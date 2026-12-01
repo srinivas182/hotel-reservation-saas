@@ -532,14 +532,43 @@ export default function Rooms({
                         <Section
                             key={category.id}
                             title={`${category.display_name} (${category.code})`}
-                            description={t(
-                                ':count rooms · :sellable sellable tonight · up to :max guests',
-                                {
-                                    count: category.rooms_count,
-                                    sellable: category.sellable_tonight,
-                                    max: category.max_occupancy,
-                                },
-                            )}
+                            description={
+                                <>
+                                    {t(
+                                        ':count rooms · :sellable sellable tonight · up to :max guests (:adults adults, :children children)',
+                                        {
+                                            count: category.rooms_count,
+                                            sellable: category.sellable_tonight,
+                                            max: category.max_occupancy,
+                                            adults: category.max_adults,
+                                            children: category.max_children,
+                                        },
+                                    )}
+                                    {/* 0.40.3: a name missing in a language shows in another one on every screen. */}
+                                    {locales.some(
+                                        (l) => !category.name?.[l]?.trim(),
+                                    ) && (
+                                        <span className="block text-amber-700 dark:text-amber-400">
+                                            {t(
+                                                'Name missing in: :languages. Staff and guests using those languages see it in another language.',
+                                                {
+                                                    languages: locales
+                                                        .filter(
+                                                            (l) =>
+                                                                !category.name?.[
+                                                                    l
+                                                                ]?.trim(),
+                                                        )
+                                                        .map((l) =>
+                                                            l.toUpperCase(),
+                                                        )
+                                                        .join(', '),
+                                                },
+                                            )}
+                                        </span>
+                                    )}
+                                </>
+                            }
                             actions={
                                 <>
                                     {!category.active && (
