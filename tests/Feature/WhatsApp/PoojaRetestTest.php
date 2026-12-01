@@ -135,3 +135,28 @@ it('never promises an events team when the hotel has no Events module (TC145)', 
     expect($prompt())->toContain('this hotel does not take event bookings through you')
         ->and($prompt())->not->toContain('the events team prepares the quote');
 });
+
+it('says a date has passed before asking anything else (0.40.4, TC72)', function (): void {
+    $result = ($this->tool)(GetQuote::class, ['category_code' => 'EXE', 'check_in' => '2026-11-12', 'check_out' => '2026-11-14', 'adults' => 1, 'guests_given_by_guest' => false]);
+
+    expect($result['problem'])->toBe('date_passed')->and($result['next_step'])->toContain('has already passed');
+});
+
+it('gives the real number of rooms in the instructions, over the hotel information (0.40.4, TC74)', function (): void {
+    $prompt = ($this->in)(fn () => app(AssistantEngine::class)->instructions(HotelAssistantSettings::current(), ['fr', 'en'], null, 'Notre hôtel compte 40 chambres.'));
+
+    expect($prompt)->toContain('Rooms in the hotel: 3 in total (Exécutive 3)');
+});
+
+it('lets the bot quote back an amount the hotel already gave (0.40.4, TC67)', function (): void {
+    HotelAssistantAgent::fake([aiReply('Le prix est passé de 50 000 XOF à 60 000 XOF car vous êtes maintenant 3 adultes. Nous ne pouvons pas aligner le prix d’un autre hôtel.', ['intent' => 'price_question'])]);
+
+    $result = ($this->in)(fn () => app(AssistantEngine::class)->respond([
+        AssistantTurn::guest('Prix pour 2 adultes ?'),
+        AssistantTurn::hotel('Le total est de 50 000 XOF.'),
+        AssistantTurn::hotel('Pour 3 adultes, le total est de 60 000 XOF.'),
+        AssistantTurn::guest('Pourquoi le prix a changé ? Un autre hôtel fait 45 000 XOF.'),
+    ], $this->conversation->id));
+
+    expect($result->handover)->toBeFalse()->and($result->attempts)->toBe(1);
+});

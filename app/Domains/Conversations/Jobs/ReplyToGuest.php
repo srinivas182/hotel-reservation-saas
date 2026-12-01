@@ -425,6 +425,21 @@ final class ReplyToGuest implements RequiresHotelContext, ShouldQueue
         $hours = StaffedHours::forCurrentHotel($context->hotel());
         $lines = [];
 
+        // 0.40.4 (TC72): numeric dates read as day/month, and whether they have passed.
+        $today = \App\Domains\Tenancy\HotelClock::today($context->hotel());
+        $words = implode(' ', array_map(fn (Message $m): string => (string) ($m->type === 'audio' ? $m->transcript : $m->body), $unanswered));
+        if (preg_match_all('/(?<![\d\/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d\/])/', $words, $found, PREG_SET_ORDER) > 0) {
+            foreach (array_slice($found, 0, 4) as $match) {
+                [$day, $month] = [(int) $match[1], (int) $match[2]];
+                $year = isset($match[3]) ? (int) (strlen($match[3]) === 2 ? '20'.$match[3] : $match[3]) : $today->year;
+                if (! checkdate($month, $day, $year)) {
+                    continue;
+                }
+                $date = $today->setDate($year, $month, $day);
+                $lines[] = 'The guest wrote "'.$match[0].'": read as day/month, that is '.$date->format('j F Y').($date->lt($today) ? ', which has already passed: say so and ask which date they mean.' : '.');
+            }
+        }
+
         if ($hours->isOpen()) {
             $lines[] = 'Reception is staffed now: booking requests are usually answered quickly.';
         } else {
