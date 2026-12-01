@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Pooja's retest of 1 December (0.40.4)
+
+#### Fixed (WhatsApp assistant)
+
+- **"Let me check with our team" instead of an answer** (TC67, TC78): explaining a price change meant quoting the earlier total, and the amount check blocked any amount not returned in that reply. After two blocks the generic text went out. Amounts the hotel already gave in the conversation can now be quoted back (a figure the guest wrote still cannot). The retry tells the bot how to fix its reply: no guest figures, no currency conversion, only amounts from the quote.
+- **Breakdown with every total** (TC66): the quote tells the bot to give the total with how it is made, and to say what changed it.
+- **Real number of rooms** (TC74): the bot's instructions now state the hotel's rooms per category, and it is told to use only these numbers, whatever the hotel information says. "40 rooms" came from the hotel information text.
+- **Dates like 12/11** (TC72):
+    - The bot is told how it reads numeric dates (day/month) and whether they have passed.
+    - The quote tool says a date has passed before asking anything else.
+- **Voice notes cut short** (TC122): a transcript under about 1.6 words a second of recording is now flagged, so the bot asks whether there was more.
+
 ### Neha's retest of 1 December (0.40.3)
 
 #### Fixed

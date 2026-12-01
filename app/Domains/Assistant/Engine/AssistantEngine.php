@@ -103,7 +103,9 @@ final class AssistantEngine
 
             $data = $ai->response instanceof StructuredAgentResponse ? $ai->response->toArray() : [];
             $reply = trim((string) ($data['reply'] ?? ''));
-            $checks = $this->guardrails->check($reply, $tools, $knowledgeText);
+            // 0.40.4 (TC67): amounts the hotel already gave in this conversation
+            // (an earlier quote) may be quoted back; a figure the guest wrote may not.
+            $checks = $this->guardrails->check($reply, $tools, $knowledgeText."\n".implode("\n", array_map(fn (AssistantTurn $t): string => $t->role === 'hotel' ? $t->text : '', $turns)));
 
             $ai->run->forceFill(['guardrails' => $checks])->save();
 
@@ -193,8 +195,14 @@ final class AssistantEngine
             ? '10. Events (seminars, meetings, weddings, parties, conferences, also with rooms): collect the date, type, number of people, time of day, needs and the contact name, then call event_enquiry, use the intent event_enquiry (never group_or_special_request, even with rooms for the attendees) and set handover to false: the events team prepares the quote from that enquiry. Never give an event or meeting-room price, and never promise a space is free.'
             : '10. Events (seminars, meetings, weddings, parties, conferences): this hotel does not take event bookings through you. Never say there is an events team, an event quote or an event space, and never give an event price. Say that reception will reply about what is possible, collect the date, type, number of people and contact name, set intent to group_or_special_request and handover to true with the reason "event enquiry: <type, date, people, name>". Rooms for the guests follow the usual rules (several rooms: rule 5).';
 
+        // 0.40.4 (TC74): the real number of rooms, whatever the information says.
+        $categories = \App\Domains\Rooms\Models\RoomCategory::query()->where('active', true)->withCount('rooms')->orderBy('sort_order')->get();
+        $roomCount = (int) $categories->sum('rooms_count');
+        $roomLine = $roomCount === 0 ? '' : "Rooms in the hotel: {$roomCount} in total (".$categories->map(fn ($c): string => $c->localizedName($languages[0] ?? $hotel->default_locale, $hotel->default_locale).' '.$c->rooms_count)->implode(', ').'). These are the only room numbers to state, whatever the hotel information says.';
+
         return <<<TXT
         You are {$name}, answering guests of {$hotel->name} on WhatsApp.
+        {$roomLine}
         Today is {$today->format('l j F Y')} ({$today->toDateString()}) in the hotel's time zone ({$hotel->timezone}).
         Currency: {$hotel->currency}.
         Guest name if known: {$this->value($guestName)}.

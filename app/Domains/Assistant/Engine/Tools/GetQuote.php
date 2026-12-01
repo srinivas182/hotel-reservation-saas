@@ -72,6 +72,17 @@ final class GetQuote extends AssistantTool
             return ['error' => 'Dates must be YYYY-MM-DD.'];
         }
 
+        // 0.40.4 (TC72): a date that has passed is said first, before anything else is asked.
+        $today = \App\Domains\Tenancy\HotelClock::today($hotel);
+        if ($checkIn->lt($today)) {
+            return [
+                'problem' => 'date_passed',
+                'check_in' => $checkIn->toDateString(),
+                'today' => $today->toDateString(),
+                'next_step' => 'Tell the guest that '.$checkIn->toDateString().' has already passed (today is '.$today->toDateString().'). If they wrote a date like 12/11, say how you read it (day/month) and ask which date they mean. Ask for new dates before anything else.',
+            ];
+        }
+
         // 0.40.2 (TC19, TC72): the number of guests is asked, never assumed.
         if (($arguments['guests_given_by_guest'] ?? true) === false) {
             return ['need' => 'number_of_guests', 'next_step' => 'Ask the guest how many adults will stay, and the age of each child, before giving any price. Do not assume 1 or 2.'];
@@ -167,6 +178,8 @@ final class GetQuote extends AssistantTool
             'lines' => array_map(fn (array $l): array => ['item' => $l['label'], 'quantity' => $l['quantity'], 'amount' => $format($l['amount'])], $quote->lines),
             // 0.40.2 (TC66, TC67): how the total is made, to explain a price.
             'how_the_total_is_made' => implode(' + ', array_map(fn (array $l): string => $l['label'].' '.$l['quantity'].' × '.$format($l['unit']).' = '.$format($l['amount']), $lines)),
+            // 0.40.4 (TC66): the breakdown goes with every total, so a change of price is never a surprise.
+            'next_step' => 'Give the total together with how_the_total_is_made in one short line (nights × nightly price, extra guests, breakfast = total). If the price changed since your last quote, say what changed it.',
             'subtotal' => $format($quote->subtotal),
             'taxes' => $roomTaxes,
             'taxes_note' => $roomTaxes === [] ? 'No taxes apply to this stay: never mention taxes.' : null,

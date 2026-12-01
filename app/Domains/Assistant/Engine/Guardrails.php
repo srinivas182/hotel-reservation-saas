@@ -77,7 +77,7 @@ final class Guardrails
                 $invented[] = $amount['raw'];
             }
         }
-        $results[] = ['check' => 'amounts_from_tools', 'passed' => $invented === [], 'detail' => $invented === [] ? null : 'Amounts not returned by get_quote: '.implode(', ', $invented)];
+        $results[] = ['check' => 'amounts_from_tools', 'passed' => $invented === [], 'detail' => $invented === [] ? null : 'Amounts not returned by get_quote: '.implode(', ', $invented).'. Remove them: never repeat a figure the guest wrote (say "that price" instead) and never convert to another currency; give only amounts from get_quote (call it for the guest\'s dates if needed)'];
 
         $confirmation = $this->confirmation($reply);
         $results[] = ['check' => 'no_confirmation', 'passed' => $confirmation === null, 'detail' => $confirmation === null ? null : "Says the booking is confirmed: \"{$confirmation}\""];

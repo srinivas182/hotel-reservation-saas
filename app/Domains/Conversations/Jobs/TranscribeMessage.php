@@ -79,7 +79,7 @@ final class TranscribeMessage implements RequiresHotelContext, ShouldQueue
         $seconds = $result->run->audio_seconds > 0
             ? $result->run->audio_seconds
             : (int) round((int) rescue(fn (): int => \Illuminate\Support\Facades\Storage::disk('local')->size($path), 0, false) / 2000);
-        $partial = $text !== '' && $seconds >= 5 && count($words) < $seconds * 1.2;
+        $partial = $text !== '' && $seconds >= 4 && count($words) < $seconds * 1.6;
 
         $message->forceFill([
             'media' => [...(array) $message->media, 'transcript_maybe_cut' => $partial, 'seconds' => $seconds],
