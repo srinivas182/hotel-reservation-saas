@@ -19,7 +19,9 @@ All notable changes to this project are documented here. The format follows [Kee
     - A new request within two weeks of a booking or request of the same guest makes the assistant ask: a change or an extra booking?
     - Going back to the booked dates withdraws the earlier change request instead of sending "no change".
 - **Already cancelled** (issue 6): the change and cancel tools say a cancelled booking or a closed request is already cancelled, and nothing is sent.
-- **Security:** Laravel updated to 13.45.0 (advisory GHSA-c25c-x5r7-2v5m, numeric validation with extreme exponents, published 4 December).
+- **Security:**
+    - Laravel updated to 13.45.0 (advisory GHSA-c25c-x5r7-2v5m, numeric validation with extreme exponents, published 4 December).
+    - `ws` updated to 8.23.1 (GHSA-37g9-w4hg-h9qr).
 - **Change cards of cancelled bookings** (issues 5, 11):
     - Cancelling a booking, or marking a no-show, closes its open change requests.
     - The Today page and the badge show only cards of bookings that can still change.
