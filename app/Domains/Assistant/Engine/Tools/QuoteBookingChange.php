@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domains\Assistant\Engine\Tools;
 
 use App\Domains\BookingRequests\BookingChangeRequests;
+use App\Domains\BookingRequests\BookingRequest;
+use App\Domains\BookingRequests\BookingRequestStatus;
 use App\Domains\Bookings\BookingStatus;
 use App\Domains\Bookings\GuestBookings;
 use App\Domains\Bookings\Models\Booking;
@@ -72,10 +74,31 @@ final class QuoteBookingChange extends AssistantTool
         $booking = $reference !== '' ? $bookings->firstWhere('reference', $reference) : ($bookings->count() === 1 ? $bookings->first() : null);
 
         if ($booking === null) {
+            // 0.40.5 (Pooja 2 Dec issues 6, 7, 10): a cancelled booking, or a
+            // request still waiting for reception, is answered as what it is.
+            if ($reference !== '' && ($closed = CancelMyBooking::alreadyClosed($conversation, $reference)) !== null) {
+                return [...$closed, 'sent_to_reception' => false];
+            }
+
+            $requests = BookingRequest::query()->where('conversation_id', $conversation->id)
+                ->where('status', BookingRequestStatus::Pending->value)->orderBy('check_in')->get();
+            $request = $reference !== '' ? $requests->firstWhere('reference', $reference) : ($bookings->isEmpty() && $requests->count() === 1 ? $requests->first() : null);
+            if ($request instanceof BookingRequest) {
+                return [
+                    'found' => true, 'is_request' => true, 'sent_to_reception' => false,
+                    'request' => ['reference' => $request->reference, 'check_in' => $request->check_in->toDateString(), 'check_out' => $request->check_out->toDateString(), 'rooms' => $request->rooms, 'adults' => $request->adults],
+                    'next_step' => 'This is a request reception has not answered yet, not a booking. To change it, quote the new details with get_quote, and once the guest agrees call request_booking with the new details and replaces_reference="'.$request->reference.'": that sends the new request and withdraws the old one. Never say it was changed before request_booking answers request_sent=true.',
+                ];
+            }
+
             return [
-                'found' => $bookings->isNotEmpty(),
-                'message' => $bookings->isEmpty() ? 'This WhatsApp number has no upcoming booking.' : 'Ask the guest which booking they mean.',
+                'found' => false,
+                'sent_to_reception' => false,
+                'message' => $reference !== ''
+                    ? 'No active booking or waiting request '.$reference.' for this WhatsApp number: say so and never say a change was sent.'
+                    : ($bookings->isEmpty() && $requests->isEmpty() ? 'This WhatsApp number has no upcoming booking.' : 'Ask the guest which booking they mean.'),
                 'bookings' => $bookings->map(fn (Booking $b): array => $this->describe($b))->values()->all(),
+                'requests_waiting_for_reception' => $requests->map(fn (BookingRequest $r): string => $r->reference.' ('.$r->check_in->toDateString().' to '.$r->check_out->toDateString().')')->values()->all(),
             ];
         }
 
@@ -131,6 +154,22 @@ final class QuoteBookingChange extends AssistantTool
         $current = Money::ofMinor($booking->total_minor, $booking->currency);
         $new = $quote->total;
         $difference = $new->minus($current);
+
+        // 0.40.5 (Pooja 2 Dec issue 4): back to what the booking already is:
+        // nothing to send, and an earlier change request is withdrawn.
+        $unchanged = $category->id === $booking->room_category_id && $rooms === $booking->rooms
+            && $checkIn->isSameDay($booking->check_in) && $checkOut->isSameDay($booking->check_out)
+            && $newStay->adults === $booking->adults && $newStay->breakfast === $booking->breakfast && $newStay->extraBed === $booking->extra_bed
+            && $newStay->childAges === array_values(array_filter($booking->children_ages, fn ($a): bool => $a !== null));
+        if ($unchanged) {
+            $withdrawn = app(BookingChangeRequests::class)->withdrawFor($booking);
+
+            return [
+                'found' => true, 'sent_to_reception' => false, 'no_change' => true,
+                'booking' => $this->describe($booking),
+                'next_step' => 'These are already the booking\'s details: nothing changes.'.($withdrawn > 0 ? ' The earlier change request the guest sent was withdrawn, so reception will not apply it.' : '').' Tell the guest the booking stays as it is.',
+            ];
+        }
 
         // 0.39.3: the guest confirmed: a change request for reception (Today page).
         $sent = false;

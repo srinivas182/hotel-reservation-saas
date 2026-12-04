@@ -30,6 +30,14 @@ final class BookingChangeRequestController extends Controller
         try {
             $this->requests->apply($changeRequest, $user);
         } catch (BookingNotPossible|BookingActionNotAllowed|InvalidArgumentException $exception) {
+            // 0.40.5 (Pooja 2 Dec issue 11): a request that was closed is gone
+            // from the page, so the reason shows as a message staff see.
+            if (! in_array($changeRequest->booking->status, [\App\Domains\Bookings\BookingStatus::Tentative, \App\Domains\Bookings\BookingStatus::Confirmed, \App\Domains\Bookings\BookingStatus::CheckedIn], true)) {
+                Inertia::flash('toast', ['type' => 'error', 'message' => $exception->getMessage()]);
+
+                return back();
+            }
+
             throw ValidationException::withMessages(['change' => $exception->getMessage()]);
         }
 

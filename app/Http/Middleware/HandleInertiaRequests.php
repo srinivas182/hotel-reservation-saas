@@ -136,7 +136,7 @@ class HandleInertiaRequests extends Middleware
         if ($requests) {
             $query->selectSub(\App\Domains\BookingRequests\BookingRequest::query()->selectRaw('count(*)')->where('status', \App\Domains\BookingRequests\BookingRequestStatus::Pending->value), 'requests');
             // 0.39.3: guests' changes and cancellations waiting for reception.
-            $query->selectSub(\App\Domains\BookingRequests\BookingChangeRequest::query()->selectRaw('count(*)')->where('status', 'pending'), 'changes');
+            $query->selectSub(\App\Domains\BookingRequests\BookingChangeRequest::query()->selectRaw('count(*)')->where('status', 'pending')->whereHas('booking', fn ($b) => $b->whereIn('status', ['tentative', 'confirmed', 'checked_in'])), 'changes');
         }
         $row = (array) $query->first();
 

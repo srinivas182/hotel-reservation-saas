@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Pooja's open errors of 2 December (0.40.5)
+
+#### Fixed (critical)
+
+- **"Cancelled" only when really cancelled** (issues 1, 5, 8, 9): a reply that says a booking or request is cancelled is now blocked unless `cancel_booking` cancelled it in that same reply, or reported it was already cancelled. The assistant must call the tool and follow its answer; after two blocks the chat goes to staff. A request the guest cancelled through the tool is withdrawn and cannot be approved.
+- **"Change sent" only when really sent** (issue 7): a reply that says a change went to reception is blocked unless a tool sent it in that reply.
+
+#### Fixed
+
+- **Extra booking no longer removes the first request** (issue 3): a new request withdraws only the request it names (`replaces_reference`), never the others.
+- **Changing a request still waiting for reception** (issues 7, 10): the change tool finds it and tells the assistant to send the new details as a request that replaces it. Reception sees the new dates; the old request is withdrawn.
+- **Rescheduling a confirmed booking** (issue 4):
+    - A new request within two weeks of a booking or request of the same guest makes the assistant ask: a change or an extra booking?
+    - Going back to the booked dates withdraws the earlier change request instead of sending "no change".
+- **Already cancelled** (issue 6): the change and cancel tools say a cancelled booking or a closed request is already cancelled, and nothing is sent.
+- **Security:**
+    - Laravel updated to 13.45.0 (advisory GHSA-c25c-x5r7-2v5m, numeric validation with extreme exponents, published 4 December).
+    - `ws` updated to 8.23.1 (GHSA-37g9-w4hg-h9qr).
+- **Change cards of cancelled bookings** (issues 5, 11):
+    - Cancelling a booking, or marking a no-show, closes its open change requests.
+    - The Today page and the badge show only cards of bookings that can still change.
+    - Apply on an old card closes it and says why.
+
 ### Pooja's retest of 1 December (0.40.4)
 
 #### Fixed (WhatsApp assistant)

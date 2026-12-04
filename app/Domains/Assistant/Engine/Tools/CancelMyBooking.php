@@ -56,6 +56,38 @@ final class CancelMyBooking extends AssistantTool
     }
 
     /**
+     * 0.40.5: this guest's booking or request with that reference, when it is
+     * no longer active (cancelled, withdrawn, declined, expired).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function alreadyClosed(Conversation $conversation, string $reference): ?array
+    {
+        $booking = app(GuestBookings::class)->forConversation($conversation, [BookingStatus::Cancelled, BookingStatus::NoShow, BookingStatus::CheckedOut])->firstWhere('reference', $reference);
+        if ($booking !== null) {
+            return [
+                'found' => true, 'already_cancelled' => $booking->status === BookingStatus::Cancelled, 'reference' => $reference,
+                'status' => $booking->status->value,
+                'next_step' => 'Tell the guest that booking '.$reference.' is already '.($booking->status === BookingStatus::Cancelled ? 'cancelled' : 'closed ('.$booking->status->value.')').': nothing can be changed or cancelled on it. Offer a new booking if they want one.',
+            ];
+        }
+
+        $request = BookingRequest::query()->where('conversation_id', $conversation->id)->where('reference', $reference)
+            ->where('status', '!=', BookingRequestStatus::Pending->value)->first();
+        if ($request !== null) {
+            return [
+                'found' => true, 'already_cancelled' => in_array($request->status, [BookingRequestStatus::Withdrawn, BookingRequestStatus::Declined, BookingRequestStatus::Expired], true),
+                'reference' => $reference, 'status' => $request->status->value,
+                'next_step' => $request->status === BookingRequestStatus::Approved
+                    ? 'This request was approved and is now a booking: use my_bookings to find it.'
+                    : 'Tell the guest that request '.$reference.' is no longer active ('.$request->status->value.'): nothing to cancel or change. Offer a new request if they want one.',
+            ];
+        }
+
+        return null;
+    }
+
+    /**
      * 0.40.2 (TC103): a request reception has not answered yet. The guest
      * withdraws it after confirming; the held rooms go back on sale.
      *
@@ -135,6 +167,11 @@ final class CancelMyBooking extends AssistantTool
                 ...$bookings->map(fn (Booking $b): string => 'booking '.$b->reference.' ('.$b->check_in->toDateString().' to '.$b->check_out->toDateString().')')->all(),
                 ...$requests->map(fn (BookingRequest $r): string => 'request '.$r->reference.' waiting for reception ('.$r->check_in->toDateString().' to '.$r->check_out->toDateString().')')->all(),
             ];
+
+            // 0.40.5 (issue 6): a booking or request of this guest that is already cancelled is said so.
+            if ($reference !== '' && ($done = $this->alreadyClosed($conversation, $reference)) !== null) {
+                return $done;
+            }
 
             // 0.40.2 (TC26): a reference that is not theirs is said to be not found, never swapped for another booking.
             if ($reference !== '') {

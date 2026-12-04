@@ -30,7 +30,7 @@ final class RequestBooking extends AssistantTool
 
     public function description(): string
     {
-        return 'Send a booking request to reception and hold the rooms, also when reception is closed. Call it as soon as the guest wants to book and you know the room category, dates, number of guests and their full name; if one is missing, ask the guest for it first. Reception confirms or declines, unless the answer says confirmed=true: then the booking is confirmed at once. Follow next_step exactly. Never use it to cancel or change a booking. If it answers possible_duplicate, ask the guest whether they want an extra room on top of their booking, and only then call it again with additional_room=true.';
+        return 'Send a booking request to reception and hold the rooms, also when reception is closed. Call it as soon as the guest wants to book and you know the room category, dates, number of guests and their full name; if one is missing, ask the guest for it first. Reception confirms or declines, unless the answer says confirmed=true: then the booking is confirmed at once. Follow next_step exactly. Never use it to cancel or change a confirmed booking (use quote_booking_change). To change a request still waiting for reception, call it with the new details and replaces_reference. If it answers possible_duplicate, ask the guest whether this is a change (then quote_booking_change for a booking, or replaces_reference for a request) or an extra booking (then additional_room=true).';
     }
 
     public function schema(JsonSchema $schema): array
@@ -47,6 +47,7 @@ final class RequestBooking extends AssistantTool
             'breakfast' => $schema->boolean(),
             'extra_bed' => $schema->boolean(),
             'coupon_code' => $schema->string()->description('A discount code the guest gave, if any'),
+            'replaces_reference' => $schema->string()->description('The reference (R-…) of the guest\'s request waiting for reception that this new request replaces, when the guest changes its dates, room or guests. That request is then withdrawn.'),
             'additional_room' => $schema->boolean()->description('True only after the guest confirmed they want this room in addition to a booking or request they already have for the same dates. The rooms, adults and children are then ONLY those of the extra room(s), never the existing booking added to them.'),
             'special_requests' => $schema->string()->description('Short note for reception of what the guest asked for or told you: a pet (which animal, size), a baby cot, a late or early arrival, an accessible room, a celebration… Empty if nothing.'),
         ];
@@ -98,18 +99,28 @@ final class RequestBooking extends AssistantTool
             return ['error' => 'Conversation not found.'];
         }
 
-        // 0.38.0: the same guest already has a booking or a request for these dates.
-        if (! (bool) ($arguments['additional_room'] ?? false) && ($existing = $this->overlapping($conversation, $checkIn, $checkOut)) !== null) {
+        $additional = (bool) ($arguments['additional_room'] ?? false);
+        $replaces = strtoupper(trim((string) ($arguments['replaces_reference'] ?? '')));
+        $replaces = $replaces === '' ? null : $replaces;
+
+        // 0.40.5: the request to replace must be this guest's and still waiting.
+        if ($replaces !== null && ! \App\Domains\BookingRequests\BookingRequest::query()->where('conversation_id', $conversation->id)->where('reference', $replaces)->where('status', \App\Domains\BookingRequests\BookingRequestStatus::Pending->value)->exists()) {
+            return ['request_sent' => false, 'reason' => 'request_to_replace_not_found', 'message' => 'No request '.$replaces.' is waiting for reception for this guest: check with my_bookings and never say it was changed.'];
+        }
+
+        // 0.38.0 / 0.40.5: the same guest already has a booking or a request
+        // for these dates or within two weeks of them: a change or an extra?
+        if (! $additional && ($existing = $this->overlapping($conversation, $checkIn, $checkOut, $replaces)) !== null) {
             return [
                 'request_sent' => false,
                 'reason' => 'possible_duplicate',
                 'existing' => $existing,
-                'message' => 'This guest already has '.$existing.' for overlapping dates. Ask whether they want an extra room in addition; send again with additional_room=true only if they say so.',
+                'message' => 'This guest already has '.$existing.'. Ask whether this is a change of it (a booking: quote_booking_change with send_to_reception; a request: request_booking with replaces_reference) or an extra booking in addition (request_booking with additional_room=true). Never say anything was sent before that.',
             ];
         }
 
         try {
-            $request = app(BookingRequestService::class)->submit($conversation, $stay, (string) ($arguments['guest_name'] ?? ''), isset($arguments['coupon_code']) ? (string) $arguments['coupon_code'] : null, isset($arguments['special_requests']) ? (string) $arguments['special_requests'] : null);
+            $request = app(BookingRequestService::class)->submit($conversation, $stay, (string) ($arguments['guest_name'] ?? ''), isset($arguments['coupon_code']) ? (string) $arguments['coupon_code'] : null, isset($arguments['special_requests']) ? (string) $arguments['special_requests'] : null, $additional, $replaces);
         } catch (RequestNotPossible $exception) {
             return ['request_sent' => false, 'reason' => $exception->reason, 'message' => $exception->getMessage()];
         }
@@ -155,7 +166,8 @@ final class RequestBooking extends AssistantTool
             'reference' => $request->reference,
             'total_to_pay' => MoneyFormatter::format($total, $locale),
             'rooms_held_until' => $request->expires_at->setTimezone($hotel->timezone)->format('Y-m-d H:i'),
-            'next_step' => 'Tell the guest the request was sent and reception will confirm it. Do NOT say it is confirmed.',
+            'replaced' => $replaces,
+            'next_step' => 'Tell the guest the request was sent and reception will confirm it'.($replaces !== null ? ' (it replaces request '.$replaces.')' : '').'. Do NOT say it is confirmed.',
         ];
     }
 
@@ -163,9 +175,15 @@ final class RequestBooking extends AssistantTool
      * A booking or waiting request of this guest that overlaps the stay, as
      * words for the assistant ("booking CTH-26-0011, 10–12 December"), or null.
      */
-    private function overlapping(Conversation $conversation, CarbonImmutable $checkIn, CarbonImmutable $checkOut): ?string
+    private function overlapping(Conversation $conversation, CarbonImmutable $checkIn, CarbonImmutable $checkOut, ?string $except = null): ?string
     {
         $guestId = $conversation->contact?->guest_id;
+        // 0.40.5 (issue 4): a stay within two weeks of another one is asked
+        // about too, unless the guest is already replacing a request.
+        if ($except === null) {
+            $checkIn = $checkIn->subDays(14);
+            $checkOut = $checkOut->addDays(14);
+        }
 
         if ($guestId !== null) {
             $booking = \App\Domains\Bookings\Models\Booking::query()
@@ -182,6 +200,7 @@ final class RequestBooking extends AssistantTool
         $request = \App\Domains\BookingRequests\BookingRequest::query()
             ->where('conversation_id', $conversation->id)
             ->where('status', \App\Domains\BookingRequests\BookingRequestStatus::Pending->value)
+            ->when($except !== null, fn ($q) => $q->where('reference', '!=', $except))
             ->whereDate('check_in', '<', $checkOut->toDateString())
             ->whereDate('check_out', '>', $checkIn->toDateString())
             ->first();

@@ -82,6 +82,11 @@ final class BookingLifecycle
                 'cancel_reason' => trim($reason),
                 'tentative_until' => null,
             ])->save();
+
+            // 0.40.5 (Pooja 2 Dec issues 5, 11): the guest's open change
+            // requests for this booking are closed with it.
+            \App\Domains\BookingRequests\BookingChangeRequest::query()->where('booking_id', $booking->id)->where('status', 'pending')
+                ->update(['status' => 'withdrawn', 'decided_at' => now()]);
         });
 
         $this->audit($expired ? 'bookings.expired' : 'bookings.cancelled', $expired ? 'Tentative booking expired' : 'Booking cancelled', $booking, $by, ['reason' => trim($reason)]);
@@ -105,6 +110,9 @@ final class BookingLifecycle
                 'no_show_at' => now(),
                 'no_show_by' => $by?->getKey(),
             ])->save();
+
+            \App\Domains\BookingRequests\BookingChangeRequest::query()->where('booking_id', $booking->id)->where('status', 'pending')
+                ->update(['status' => 'withdrawn', 'decided_at' => now()]);
         });
 
         $this->audit('bookings.no_show', 'Marked as no-show', $booking, $by);

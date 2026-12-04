@@ -3978,5 +3978,6 @@
     "Go to date": "Aller à la date",
     "The guest cancelled their booking request on WhatsApp": "Le client a annulé sa demande de réservation sur WhatsApp",
     ":count rooms · :sellable sellable tonight · up to :max guests (:adults adults, :children children)": ":count chambres · :sellable vendables ce soir · jusqu’à :max personnes (:adults adultes, :children enfants)",
-    "Name missing in: :languages. Staff and guests using those languages see it in another language.": "Nom manquant en : :languages. Le personnel et les clients qui utilisent ces langues le voient dans une autre langue."
+    "Name missing in: :languages. Staff and guests using those languages see it in another language.": "Nom manquant en : :languages. Le personnel et les clients qui utilisent ces langues le voient dans une autre langue.",
+    "Booking :reference is :status: this request was closed and nothing was changed.": "La réservation :reference est :status : cette demande a été fermée et rien n’a été modifié."
 }
