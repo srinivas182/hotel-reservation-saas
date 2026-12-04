@@ -58,7 +58,7 @@ function conversationFor(object $test, string $waId): Conversation
     return ($test->in)(fn () => Conversation::query()->whereHas('contact', fn ($q) => $q->where('wa_id', $waId))->with('contact.guest')->sole());
 }
 
-function submitRequest(object $test, ?Conversation $conversation = null, int $rooms = 1, string $name = 'Awa Koné', string $in = '2026-11-12', string $out = '2026-11-14'): BookingRequest
+function submitRequest(object $test, ?Conversation $conversation = null, int $rooms = 1, string $name = 'Awa Koné', string $in = '2026-11-12', string $out = '2026-11-14', bool $additional = false, ?string $replaces = null): BookingRequest
 {
     $conversation ??= $test->conversation;
 
@@ -66,6 +66,8 @@ function submitRequest(object $test, ?Conversation $conversation = null, int $ro
         $conversation,
         new StayRequest($test->exe->id, CarbonImmutable::parse($in), CarbonImmutable::parse($out), adults: 2 * $rooms > 0 ? max(1, $rooms) : 1, rooms: $rooms),
         $name,
+        additional: $additional,
+        replaces: $replaces,
     ));
 }
 
@@ -104,13 +106,22 @@ it('refuses requests without a name or for stays that cannot be booked', functio
         ->and(fn () => submitRequest($this, in: '2026-10-01', out: '2026-10-02'))->toThrow(fn (RequestNotPossible $e) => expect($e->reason)->toBe('not_bookable'));
 });
 
-it('keeps one open request per conversation, releasing the replaced hold', function (): void {
+it('replaces only the request it names, releasing its hold (0.40.5)', function (): void {
     $first = submitRequest($this);
-    $second = submitRequest($this, in: '2026-11-20', out: '2026-11-21');
+    $second = submitRequest($this, in: '2026-11-20', out: '2026-11-21', replaces: $first->reference);
 
     expect(($this->in)(fn () => $first->fresh()->status))->toBe(BookingRequestStatus::Withdrawn)
         ->and(($this->in)(fn () => BookingRequest::query()->where('status', 'pending')->sole()->id))->toBe($second->id)
         ->and(availableNights($this->hotel, $this->exe, '2026-11-12', '2026-11-12'))->toBe(['2026-11-12' => 3]);
+});
+
+it('keeps the first request when the guest adds an extra booking (0.40.5, Pooja 2 Dec issue 3)', function (): void {
+    $first = submitRequest($this);
+    $extra = submitRequest($this, additional: true);
+    $later = submitRequest($this, in: '2026-12-20', out: '2026-12-21');
+
+    expect(($this->in)(fn () => BookingRequest::query()->where('status', 'pending')->pluck('id')->sort()->values()->all()))
+        ->toBe(collect([$first->id, $extra->id, $later->id])->sort()->values()->all());
 });
 
 it('never promises the last room twice', function (): void {

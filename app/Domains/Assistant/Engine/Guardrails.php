@@ -63,6 +63,29 @@ final class Guardrails
     ];
 
     /**
+     * Words telling the guest a booking or request is cancelled (0.40.5):
+     * only true when cancel_booking cancelled it in this reply, or said it
+     * already was.
+     */
+    private const CANCELLED_PATTERNS = [
+        '/\b(is|has been|was|are|have been|now)\s+(now\s+)?(successfully\s+)?cancell?ed\b/iu',
+        '/\b(i|we)\s*(have|\'ve)?\s+(just\s+)?cancell?ed\b/iu',
+        '/\b(est|a été|ont été|sont|vient d\'être)\s+(bien\s+)?(maintenant\s+)?annulée?s?\b/iu',
+        '/\b(j\'ai|nous avons)\s+(bien\s+)?annulé\b/iu',
+    ];
+
+    /**
+     * Words telling the guest a change went to reception (0.40.5): only true
+     * when quote_booking_change or request_booking sent it in this reply.
+     */
+    private const CHANGE_SENT_PATTERNS = [
+        '/\b(change|modification|date change|new dates?|cancellation request)\b[^.!?\n]{0,80}\b(has been|was|is|have been)\s+(now\s+)?(sent|forwarded|passed|transmitted|submitted)\b/iu',
+        '/\b(i|we)\s*(have|\'ve)?\s+(just\s+)?(sent|forwarded|passed|transmitted|submitted)\s+(your|the)\s+(change|modification|new dates)\b/iu',
+        '/\b(modification|changement|demande de modification|nouvelles dates)\b[^.!?\n]{0,80}\b(a été|est|ont été|vient d\'être)\s+(bien\s+)?(transmise?s?|envoyée?s?|soumise?s?)\b/iu',
+        '/\b(j\'ai|nous avons)\s+(bien\s+)?(transmis|envoyé|soumis)\s+(votre|la)\s+(modification|demande de modification|changement)\b/iu',
+    ];
+
+    /**
      * @return list<array{check: string, passed: bool, detail: string|null}>
      */
     public function check(string $reply, ToolContext $context, string $knowledge): array
@@ -86,6 +109,20 @@ final class Guardrails
         $unsent = $claim !== null && ! $this->requestSent($context);
         $results[] = ['check' => 'request_really_sent', 'passed' => ! $unsent, 'detail' => $unsent ? "Says the booking request was sent (\"{$claim}\") but request_booking did not send one: call request_booking now, or ask the guest for what is missing" : null];
 
+        // 0.40.5 (Pooja 2 Dec, issues 1, 5, 8, 9): "it is cancelled" only after cancel_booking did it.
+        $cancelClaim = $this->cancelClaim($reply);
+        $notCancelled = $cancelClaim !== null && ! $this->cancelDone($context);
+        $results[] = ['check' => 'cancellation_really_done', 'passed' => ! $notCancelled, 'detail' => $notCancelled ? "Says something is cancelled (\"{$cancelClaim}\") but cancel_booking did not cancel it in this reply: call cancel_booking (with confirm=true once the guest said yes) and follow its answer; never say cancelled otherwise" : null];
+
+        // 0.40.5 (Pooja 2 Dec issue 7): "your change was sent" only after a tool sent it.
+        $changeClaim = $this->firstMatch($reply, self::CHANGE_SENT_PATTERNS);
+        $changeUnsent = $changeClaim !== null && ! $context->isPractice() && ! collect($context->calls())->contains(
+            fn (array $call): bool => ($call['tool'] === 'quote_booking_change' && str_contains($call['result'], '"sent_to_reception":true'))
+                || ($call['tool'] === 'request_booking' && str_contains($call['result'], '"request_sent":true'))
+                || ($call['tool'] === 'cancel_booking' && str_contains($call['result'], '"sent_to_reception":true')),
+        );
+        $results[] = ['check' => 'change_really_sent', 'passed' => ! $changeUnsent, 'detail' => $changeUnsent ? "Says a change was sent (\"{$changeClaim}\") but no tool sent it in this reply: call quote_booking_change with send_to_reception=true (a booking) or request_booking with replaces_reference (a waiting request), and follow its answer" : null];
+
         $long = mb_strlen($reply) > self::MAX_LENGTH;
         $results[] = ['check' => 'length', 'passed' => ! $long, 'detail' => $long ? 'Longer than '.self::MAX_LENGTH.' characters' : null];
 
@@ -96,6 +133,44 @@ final class Guardrails
         $results[] = ['check' => 'not_empty', 'passed' => ! $empty, 'detail' => $empty ? 'Empty reply' : null];
 
         return $results;
+    }
+
+    /**
+     * The first sentence saying something is cancelled, skipping sentences
+     * that deny it ("cannot be cancelled", "n'est pas annulée").
+     */
+    private function cancelClaim(string $reply): ?string
+    {
+        foreach (preg_split('/(?<=[.!?\n])\s+/u', $reply) ?: [] as $sentence) {
+            if (preg_match(self::NEGATION_PATTERN, $sentence) === 1 && preg_match('/\b(not|never|cannot|can\'t|pas|jamais|impossible)\b/iu', $sentence) === 1) {
+                continue;
+            }
+            $match = $this->firstMatch($sentence, self::CANCELLED_PATTERNS);
+            if ($match !== null) {
+                return $match;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * cancel_booking cancelled something in this reply, or reported it was
+     * cancelled already.
+     */
+    private function cancelDone(ToolContext $context): bool
+    {
+        if ($context->isPractice()) {
+            return true;
+        }
+
+        foreach ($context->calls() as $call) {
+            if ($call['tool'] === 'cancel_booking' && (str_contains($call['result'], '"cancelled":true') || str_contains($call['result'], '"already_cancelled":true'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

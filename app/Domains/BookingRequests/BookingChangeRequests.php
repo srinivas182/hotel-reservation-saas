@@ -55,14 +55,36 @@ final class BookingChangeRequests
      */
     public function pending(): Collection
     {
+        // 0.40.5 (Pooja 2 Dec issue 11): only for bookings that can still change.
         return BookingChangeRequest::query()->with(['booking.guest', 'booking.category'])
-            ->where('status', 'pending')->oldest('created_at')->get();
+            ->where('status', 'pending')
+            ->whereHas('booking', fn ($q) => $q->whereIn('status', [BookingStatus::Tentative->value, BookingStatus::Confirmed->value, BookingStatus::CheckedIn->value]))
+            ->oldest('created_at')->get();
+    }
+
+    /**
+     * 0.40.5: the open change or cancellation requests of a booking are
+     * withdrawn (the booking is cancelled, or back to what it already is).
+     * Returns how many were open.
+     */
+    public function withdrawFor(Booking $booking): int
+    {
+        return BookingChangeRequest::query()->where('booking_id', $booking->id)->where('status', 'pending')
+            ->update(['status' => 'withdrawn', 'decided_at' => now()]);
     }
 
     public function apply(BookingChangeRequest $request, User $by): void
     {
         $this->assertPending($request);
         $booking = $request->booking;
+
+        // 0.40.5 (Pooja 2 Dec issue 11): a booking that is cancelled or over
+        // cannot change: the request is closed and staff are told why.
+        if (! in_array($booking->status, [BookingStatus::Tentative, BookingStatus::Confirmed, BookingStatus::CheckedIn], true)) {
+            $request->forceFill(['status' => 'withdrawn', 'decided_by' => $by->getKey(), 'decided_at' => now()])->save();
+
+            throw new InvalidArgumentException((string) __('Booking :reference is :status: this request was closed and nothing was changed.', ['reference' => $booking->reference, 'status' => $booking->status->label()]));
+        }
 
         DB::transaction(function () use ($request, $booking, $by): void {
             if ($request->kind === BookingChangeRequest::CANCELLATION) {

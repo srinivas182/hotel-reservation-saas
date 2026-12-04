@@ -56,9 +56,13 @@ final class BookingRequestService
     ) {}
 
     /**
-     * Create (or replace) the conversation's open request and hold its rooms.
+     * Create a request and hold its rooms (replacing the one named, 0.40.5).
      */
-    public function submit(Conversation $conversation, StayRequest $stay, string $guestName, ?string $couponCode = null, ?string $guestNotes = null): BookingRequest
+    /**
+     * @param  bool  $additional  0.40.5: an extra booking the guest confirmed: the other open requests stay
+     * @param  string|null  $replaces  0.40.5: the reference of the one open request this one replaces (a change of dates)
+     */
+    public function submit(Conversation $conversation, StayRequest $stay, string $guestName, ?string $couponCode = null, ?string $guestNotes = null, bool $additional = false, ?string $replaces = null): BookingRequest
     {
         $guest = $conversation->contact->guest ?? throw new RequestNotPossible('no_guest', 'The conversation has no guest.');
         $name = trim($guestName);
@@ -96,9 +100,16 @@ final class BookingRequestService
         }
 
         try {
-            $request = DB::transaction(function () use ($conversation, $guest, $name, $stay, $quote, $hotel, $expiresAt, $category, $coupon, $discount, $notes): BookingRequest {
-                // One open request per conversation: the previous one is replaced.
-                foreach (BookingRequest::query()->where('conversation_id', $conversation->id)->where('status', BookingRequestStatus::Pending->value)->lockForUpdate()->get() as $previous) {
+            $request = DB::transaction(function () use ($conversation, $guest, $name, $stay, $quote, $hotel, $expiresAt, $category, $coupon, $discount, $notes, $additional, $replaces): BookingRequest {
+                // 0.40.5 (Pooja 2 Dec issue 3): only the request this one
+                // replaces is withdrawn, never another (an extra booking keeps
+                // the first one; the assistant asks first when a stay is close
+                // to another, see request_booking's possible_duplicate).
+                $replaced = $additional || $replaces === null ? collect() : BookingRequest::query()->where('conversation_id', $conversation->id)
+                    ->where('status', BookingRequestStatus::Pending->value)
+                    ->where('reference', $replaces)
+                    ->lockForUpdate()->get();
+                foreach ($replaced as $previous) {
                     $this->releaseHold($previous);
                     $previous->forceFill(['status' => BookingRequestStatus::Withdrawn, 'decided_at' => now()])->save();
                 }
